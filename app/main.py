@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import instagram as ig
-from . import aimanager, catalog, content, crm, health, mcp, reports, services, tgbot
+from . import aimanager, catalog, channels, content, crm, health, mcp, reports, services, tgbot
 from .config import settings
 from .db import get_db, init_db
 from .engine import contact_card as engine_contact_card
@@ -40,7 +40,7 @@ from .flows import (blank_graph, build_template, generate_system, list_templates
                     validate_graph)
 from .models import (LANGS, SEND_KINDS, ApiToken, Broadcast, Contact, EventLog, Flow, IGAccount, Message, NodeStat, Note,
                      AiUsage, ContentDraft, PlanGrant, Product, TeamTg, User, utcnow)
-from .plans import (PLANS, TRIAL_DAYS, accounts_limit, content_limit, get_setting, is_active, plan_json, plans_public,
+from .plans import (PLANS, account_owner_active, TRIAL_DAYS, accounts_limit, content_limit, get_setting, is_active, plan_json, plans_public,
                     products_limit,
                     usage_json,
                     set_setting)
@@ -245,7 +245,7 @@ def contact_json(c: Contact) -> dict:
             "created_at": iso(c.created_at), "stage": c.stage, "deal_value": c.deal_value or 0,
             "last_message_preview": c.last_message_preview, "last_message_at": iso(c.last_message_at),
             "assigned_to": c.assigned_to, "assignee": (c.assignee.name or c.assignee.email) if c.assignee else None,
-            "manual": c.igsid.startswith("manual:"), "unread": c.unread or 0,
+            "manual": c.igsid.startswith("manual:"), "channel": c.channel, "unread": c.unread or 0,
             "avatar_url": f"/uploads/{c.avatar}" if c.avatar else ""}
 
 
@@ -971,6 +971,33 @@ async def telegram_webhook(account_id: int, request: Request, background: Backgr
     return PlainTextResponse("ok")
 
 
+@app.post("/tgc/{account_id}")
+async def telegram_channel_webhook(account_id: int, request: Request, background: BackgroundTasks):
+    """Telegram kanali: mijozlar biznes botiga (yoki Telegram Business orqali egasining lichkasiga) yozadi."""
+    from .db import SessionLocal
+    secret = request.headers.get("x-telegram-bot-api-secret-token") or ""
+    try:
+        update = await request.json()
+    except ValueError:
+        return PlainTextResponse("ok")
+
+    def handle():
+        with SessionLocal() as db:
+            acc = db.get(IGAccount, account_id)
+            if not acc or not acc.tgc_secret or not secrets.compare_digest(secret, acc.tgc_secret):
+                return
+            if not account_owner_active(acc):
+                return
+            try:
+                channels.handle_update(db, acc, update)
+            except Exception:  # noqa: BLE001
+                db.rollback()
+                log.exception("telegram channel update")
+
+    background.add_task(handle)
+    return PlainTextResponse("ok")
+
+
 # ---------------------------------------------------------------- Meta talab qiladigan sahifalar
 
 def _legal(request: Request, page: str, code: str = ""):
@@ -1455,7 +1482,7 @@ def _integrations_json(db: Session, acc: IGAccount) -> dict:
             "telegram": {"connected": bool(acc.tg_chat_id), "chat": acc.tg_chat_title,
                          "two_way": settings.APP_URL.startswith("https://"), "bot": acc.tg_bot_username or ""},
             "tg_notify_leads": acc.tg_notify_leads, "tg_notify_inbox": acc.tg_notify_inbox,
-            "tg_notify_all": acc.tg_notify_all,
+            "tg_notify_all": acc.tg_notify_all, "tg_channel": channels.channel_json(acc),
             "instagram": {"username": acc.username, "active": acc.active, "picture_url": acc.picture_url},
             "products": db.scalar(select(func.count(Product.id)).where(Product.account_id == acc.id)) or 0,
             "webhook_flows": [{"id": f.id, "name": f.name} for f in acc.flows if '"webhook"' in (f.graph_json or "")]}
@@ -1521,6 +1548,46 @@ def telegram_disconnect(account_id: int, user: User = Depends(owner_user), db: S
     return _integrations_json(db, acc)
 
 
+@app.post("/api/accounts/{account_id}/tg-channel")
+def tg_channel_connect(account_id: int, body: dict = Body(...), user: User = Depends(owner_user),
+                       db: Session = Depends(get_db)):
+    acc = owned_account(db, user, account_id)
+    token = str(body.get("bot_token") or "").strip()
+    if not token or ":" not in token or len(token) > 100:
+        err("tg_invalid")
+    if acc.tg_bot_token_enc and decrypt(acc.tg_bot_token_enc) == token:
+        err("tg_same_bot")  # xabarnoma boti bilan bir xil bo'lmasin — bitta botga bitta webhook
+    if not settings.APP_URL.startswith("https://"):
+        err("tg_https")
+    try:
+        me = channels.connect(acc, token)
+    except services.TelegramError:
+        err("tg_invalid")
+    username = str(me.get("username") or "")[:64]
+    other = db.scalar(select(IGAccount).where(IGAccount.tgc_bot_username == username, IGAccount.id != acc.id))
+    if username and other:
+        err("tg_bot_taken")
+    acc.tgc_bot_token_enc = encrypt(token)
+    acc.tgc_bot_username = username
+    acc.tgc_bot_name = str(me.get("first_name") or "")[:120]
+    db.commit()
+    return _integrations_json(db, acc)
+
+
+@app.delete("/api/accounts/{account_id}/tg-channel")
+def tg_channel_disconnect(account_id: int, user: User = Depends(owner_user), db: Session = Depends(get_db)):
+    acc = owned_account(db, user, account_id)
+    if acc.tgc_bot_token_enc:
+        try:
+            services.telegram_call(acc.tgc_bot_token_enc, "deleteWebhook")
+        except (services.TelegramError, ValueError):
+            pass
+    acc.tgc_bot_token_enc, acc.tgc_bot_username, acc.tgc_bot_name, acc.tgc_secret = "", "", "", ""
+    acc.tgc_business_json = ""
+    db.commit()
+    return _integrations_json(db, acc)
+
+
 @app.post("/api/accounts/{account_id}/ai/test")
 def ai_test(account_id: int, body: dict = Body(...), user: User = Depends(current_user), db: Session = Depends(get_db)):
     acc = owned_account(db, user, account_id)
@@ -1554,7 +1621,7 @@ def _owned_contact(db: Session, user: User, contact_id: int) -> Contact:
 
 def _conv_json(c: Contact) -> dict:
     left = None
-    if c.can_message():
+    if c.can_message() and c.channel != "tg":
         left = max(0, round(24 - (utcnow() - c.last_inbound_at).total_seconds() / 3600, 1))
     return {**contact_json(c), "preview": c.last_message_preview, "last_message_at": iso(c.last_message_at),
             "unread": c.unread or 0, "bot_paused": c.bot_paused(), "bot_paused_until": iso(c.bot_paused_until),
@@ -1630,7 +1697,7 @@ def inbox_send(contact_id: int, body: dict = Body(...), user: User = Depends(cur
     if not c.can_message():
         err("window_closed")
     try:
-        ig.send_dm(decrypt(c.account.access_token_enc), c.igsid, {"text": text})
+        channels.send(db, c.account, c, {"text": text})
     except ig.IGError as e:
         err(f"ig:{e}"[:200])
     log_event(db, c.account, c, "agent_reply", "", text)

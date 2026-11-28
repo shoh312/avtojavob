@@ -18,10 +18,9 @@ from datetime import timedelta
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from . import catalog, crm, services
+from . import catalog, channels, crm, services
 from . import instagram as ig
 from .models import Contact, IGAccount, Message, User, utcnow
-from .security import decrypt
 
 log = logging.getLogger("aisales")
 
@@ -190,12 +189,11 @@ def _apply(db: Session, cfg: Cfg, account: IGAccount, contact: Contact, data: di
     chosen = [p for pid in ids for p in products if p.id == pid]
     if not reply and not chosen:
         return False
-    token = decrypt(account.access_token_enc)
     try:
         if reply:
-            ig.send_dm(token, contact.igsid, {"text": reply[:1000]})
+            channels.send(db, account, contact, {"text": reply[:1000]})
         if chosen:
-            ig.send_dm(token, contact.igsid, catalog.product_cards(account, chosen, contact_lang(db, contact), db))
+            channels.send(db, account, contact, catalog.product_cards(account, chosen, contact_lang(db, contact), db))
     except ig.IGError as e:
         log_event(db, account, contact, "error", incoming, f"ai → {e}")
         return False

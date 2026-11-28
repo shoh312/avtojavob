@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ChevronLeft, ChevronRight, Download, Instagram, MessageCircle, PenLine, Search, Sparkles, Workflow, X } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Download, Instagram, MessageCircle, PenLine, Search, Send, Sparkles, Workflow, X } from 'lucide-react'
 import { api, type Contact } from '../../api'
 import { useAuth } from '../../auth'
 import { useI18n, useTimeAgo, type TKey } from '../../i18n'
@@ -174,9 +174,9 @@ export default function Clients({ list, onList, summary, onChanged }: {
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 truncate text-[14px] font-semibold">
                       <span className="truncate">{title}</span>
-                      {c.manual ? <PenLine className="h-3 w-3 shrink-0 text-ink-4" /> : <Instagram className="h-3 w-3 shrink-0 text-[#dd2a7b]" />}
+                      {c.manual ? <PenLine className="h-3 w-3 shrink-0 text-ink-4" /> : c.channel === 'tg' ? <Send className="h-3 w-3 shrink-0 text-[#229ED9]" /> : <Instagram className="h-3 w-3 shrink-0 text-[#dd2a7b]" />}
                     </div>
-                    <div className="truncate text-[12.5px] text-ink-3">{c.name && c.username ? `@${c.username}` : c.manual ? t('crm2.manual') : c.fields.phone || 'Instagram'}</div>
+                    <div className="truncate text-[12.5px] text-ink-3">{c.name && c.username ? `@${c.username}` : c.manual ? t('crm2.manual') : c.fields.phone || (c.channel === 'tg' ? 'Telegram' : 'Instagram')}</div>
                   </div>
                 </div>
                 <div className="hidden min-w-0 md:block">

@@ -1836,3 +1836,120 @@ def test_mcp_server(client):
     assert client.post("/mcp", json={"jsonrpc": "2.0", "id": 1, "method": "ping"},
                        headers={"Authorization": f"Bearer {ro['token']}"}).status_code == 401
     assert client.get("/mcp").status_code == 405
+
+
+def test_telegram_channel(client, monkeypatch):
+    """Telegram kanali: mijoz botga yozadi -> AI javob, tugmalar, Business ulanish, rassilka (24 soatsiz)."""
+    from app import catalog, services
+    from app.channels import send
+    from app.config import settings
+    from app.engine import broadcast_window
+    from app.models import IGAccount, Message, Product, TgCallback
+    _login(client, "a@b.tj", "newpass123")
+    acc = S["acc"]
+    sent = []
+
+    def fake_tg(token, method, **p):
+        sent.append((method, p))
+        if method == "getMe":
+            return {"id": 42, "is_bot": True, "username": "shop_help_bot", "first_name": "Shop"}
+        return {"message_id": len(sent)}
+    monkeypatch.setattr(services, "_tg", fake_tg)
+    assert client.post(f"/api/accounts/{acc}/tg-channel", json={"bot_token": "1:X"}, headers=H).json()["error"] == "tg_https"
+    monkeypatch.setattr(settings, "APP_URL", "https://insta.test")
+    assert client.post(f"/api/accounts/{acc}/tg-channel", json={"bot_token": "bad"}, headers=H).json()["error"] == "tg_invalid"
+    r = client.post(f"/api/accounts/{acc}/tg-channel", json={"bot_token": "42:SECRET"}, headers=H).json()
+    assert r["tg_channel"]["connected"] and r["tg_channel"]["bot"] == "shop_help_bot"
+    hook_call = next(p for m, p in sent if m == "setWebhook")
+    assert hook_call["url"] == f"https://insta.test/tgc/{acc}" and "business_message" in hook_call["allowed_updates"]
+    secret = hook_call["secret_token"]
+
+    def upd(update, s=None):
+        return client.post(f"/tgc/{acc}", json=update, headers={"X-Telegram-Bot-Api-Secret-Token": s or secret})
+
+    def private(mid, text, frm):
+        return {"message_id": mid, "from": frm, "chat": {"id": frm["id"], "type": "private"}, "text": text}
+
+    for f in client.get(f"/api/flows?account_id={acc}").json()["items"]:
+        client.put(f"/api/flows/{f['id']}", json={"active": False}, headers=H)
+    monkeypatch.setattr(services, "ai_available", lambda db: True)
+    monkeypatch.setattr(services, "ai_chat_json",
+                        lambda db, s, h, **k: (json.dumps({"reply": "Салом! Чӣ лозим?"}), None))
+    client.put(f"/api/accounts/{acc}/integrations", json={"ai_enabled": True}, headers=H)
+    user = {"id": 5001, "is_bot": False, "first_name": "Али", "username": "ali_tj"}
+    sent.clear()
+    upd({"update_id": 1, "message": private(7, "Салом, нарх чанд?", user)}, s="wrong")
+    assert not [m for m, _ in sent if m == "sendMessage"]  # noto'g'ri secret — e'tiborsiz
+    upd({"update_id": 1, "message": private(7, "Салом, нарх чанд?", user)})
+    reply = next(p for m, p in sent if m == "sendMessage")
+    assert reply["chat_id"] == "5001" and reply["text"] == "Салом! Чӣ лозим?"
+    upd({"update_id": 2, "message": private(7, "Салом, нарх чанд?", user)})  # takror — ikkinchi javob yo'q
+    assert len([m for m, _ in sent if m == "sendMessage"]) == 1
+    with SessionLocal() as db:
+        c = db.query(Contact).filter_by(account_id=acc, igsid="tg:5001").one()
+        assert c.username == "ali_tj" and c.name == "Али" and c.channel == "tg" and c.can_message()
+        cid = c.id
+        texts = [(m.direction, m.text) for m in db.query(Message).filter_by(contact_id=cid).order_by(Message.id)]
+        assert texts == [("in", "Салом, нарх чанд?"), ("out", "Салом! Чӣ лозим?")]
+        c.last_inbound_at = utcnow() - timedelta(days=10)  # Instagram bo'lsa oyna yopiq bo'lardi
+        db.commit()
+        assert cid in {x.id for x in broadcast_window(db, acc)}
+    assert client.get(f"/api/inbox/{cid}", headers=H).json()["contact"]["channel"] == "tg"
+
+    # operator paneldan yozadi -> Telegram'ga
+    client.put(f"/api/accounts/{acc}/integrations", json={"ai_enabled": False}, headers=H)
+    sent.clear()
+    client.post(f"/api/inbox/{cid}/send", json={"text": "Ҳозир нарх мефиристам", "pause": False}, headers=H)
+    assert sent[-1] == ("sendMessage", {"chat_id": "5001", "text": "Ҳозир нарх мефиристам"})
+
+    # mahsulot kartochkasi + uzun payload
+    with SessionLocal() as db:
+        a, c = db.get(IGAccount, acc), db.get(Contact, cid)
+        p = db.query(Product).filter_by(account_id=acc).first()
+        sent.clear()
+        send(db, a, c, catalog.product_cards(a, [p]))
+        method, params = sent[-1]
+        assert "Cyberlab" in (params.get("caption") or params.get("text") or "")
+        kb = params["reply_markup"]["inline_keyboard"]
+        assert kb[0][0]["callback_data"] == f"O:{p.id}" and kb[1][0]["url"] == "https://cyberlab.tj"
+        long = "F:1:" + "n" * 70 + ":b1"
+        send(db, a, c, {"text": "?", "quick_replies": [{"content_type": "text", "title": "Ha", "payload": long}]})
+        key = sent[-1][1]["reply_markup"]["inline_keyboard"][0][0]["callback_data"]
+        assert len(key) <= 64 and db.get(TgCallback, key).payload == long
+        pid = p.id
+    # tugma bosildi -> buyurtma
+    sent.clear()
+    upd({"update_id": 3, "callback_query": {"id": "cb1", "from": user, "data": f"O:{pid}", "message": {
+        "message_id": 9, "chat": {"id": 5001, "type": "private"},
+        "reply_markup": {"inline_keyboard": [[{"text": "🛒 Buyurtma", "callback_data": f"O:{pid}"}]]}}}})
+    assert sent[0][0] == "answerCallbackQuery" and any(m == "sendMessage" for m, _ in sent[1:])
+    with SessionLocal() as db:
+        assert db.get(Contact, cid).fields["product"] == "Cyberlab"
+
+    # Telegram Business: egasi botni shaxsiy akkauntiga uladi
+    owner = {"id": 9000, "is_bot": False, "first_name": "Owner"}
+    upd({"update_id": 4, "business_connection": {"id": "BC1", "user": owner, "user_chat_id": 9000, "date": 1,
+                                                 "rights": {"can_reply": True}, "is_enabled": True}})
+    ch = client.get(f"/api/accounts/{acc}/integrations", headers=H).json()["tg_channel"]
+    assert ch["business"]["connected"] and ch["business"]["name"] == "Owner"
+    client.put(f"/api/accounts/{acc}/integrations", json={"ai_enabled": True}, headers=H)
+    cust = {"id": 6002, "is_bot": False, "first_name": "Нигина"}
+
+    def biz(mid, text, frm):
+        return {"business_connection_id": "BC1", **private(mid, text, frm), "chat": {"id": 6002, "type": "private"}}
+    sent.clear()
+    upd({"update_id": 5, "business_message": biz(1, "Ассалом", cust)})
+    reply = next(p for m, p in sent if m == "sendMessage")
+    assert reply["business_connection_id"] == "BC1" and reply["chat_id"] == "6002"
+    # egasi o'zi yozdi -> bot jim turadi
+    upd({"update_id": 6, "business_message": biz(2, "Ман худам ҷавоб медиҳам", owner)})
+    sent.clear()
+    upd({"update_id": 7, "business_message": biz(3, "Хуб", cust)})
+    assert not [m for m, _ in sent if m == "sendMessage"]
+    with SessionLocal() as db:
+        c2 = db.query(Contact).filter_by(account_id=acc, igsid="tg:b:6002").one()
+        assert c2.bot_paused() and [m.source for m in db.query(Message).filter_by(contact_id=c2.id)].count("app") == 1
+
+    client.put(f"/api/accounts/{acc}/integrations", json={"ai_enabled": False}, headers=H)
+    r = client.delete(f"/api/accounts/{acc}/tg-channel", headers=H).json()
+    assert not r["tg_channel"]["connected"] and sent[-1][0] == "deleteWebhook"

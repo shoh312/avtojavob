@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ArrowRight, Bot, CheckCircle2, ExternalLink, FileSpreadsheet, Instagram, Lock, MessageCircle, Send, ShoppingBag, Sparkles, Webhook, Workflow, X, Zap } from 'lucide-react'
+import { ArrowRight, Bot, BotMessageSquare, CheckCircle2, Copy, ExternalLink, FileSpreadsheet, Instagram, Lock, MessageCircle, Send, ShoppingBag, Sparkles, Webhook, Workflow, X, Zap } from 'lucide-react'
 import { api, ApiError } from '../api'
 import { useAuth } from '../auth'
 import { useI18n, type TKey } from '../i18n'
@@ -12,14 +12,16 @@ import { AiSalesPanel, type AiSettings } from './AiSales'
 type Integ = AiSettings & {
   telegram: { connected: boolean; chat: string; two_way: boolean; bot: string }
   tg_notify_leads: boolean; tg_notify_inbox: boolean; tg_notify_all: boolean
+  tg_channel: { connected: boolean; bot: string; name: string; https: boolean; business: { connected: boolean; name: string; can_reply: boolean } }
   instagram: { username: string; active: boolean; picture_url: string }
   products: number; webhook_flows: { id: number; name: string }[]
 }
-type Key = 'instagram' | 'ai' | 'telegram' | 'webhook' | 'catalog'
+type Key = 'instagram' | 'tgchat' | 'ai' | 'telegram' | 'webhook' | 'catalog'
 type State = 'on' | 'off' | 'setup'
 
 const META: Record<Key, { icon: typeof Bot; bg: string; title: TKey; what: TKey }> = {
   instagram: { icon: Instagram, bg: 'bg-gradient-to-br from-[#f58529] via-[#dd2a7b] to-[#8134af]', title: 'int2.ig.t', what: 'int2.ig.w' },
+  tgchat: { icon: BotMessageSquare, bg: 'bg-gradient-to-br from-[#2AABEE] to-[#1d8cc4]', title: 'tgc.title', what: 'tgc.w' },
   ai: { icon: Sparkles, bg: 'bg-gradient-to-br from-[#6d5dfc] to-[#e5161f]', title: 'ai3.title', what: 'ai3.w' },
   telegram: { icon: Send, bg: 'bg-[#229ED9]', title: 'int.tg.title', what: 'int2.tg.w' },
   webhook: { icon: Webhook, bg: 'bg-ink', title: 'int.wh.title', what: 'int2.wh.w' },
@@ -27,7 +29,7 @@ const META: Record<Key, { icon: typeof Bot; bg: string; title: TKey; what: TKey 
 }
 // Xaritadagi joylashuv (foizda)
 const POS: Record<Key, [number, number]> = {
-  instagram: [12, 50], ai: [33, 14], telegram: [67, 14], webhook: [88, 50], catalog: [50, 86],
+  instagram: [12, 32], tgchat: [12, 72], ai: [33, 14], telegram: [67, 14], webhook: [88, 50], catalog: [50, 86],
 }
 
 function StatusPill({ s }: { s: State }) {
@@ -80,7 +82,7 @@ export default function Integrations() {
   const { account } = useAuth()
   const [d, setD] = useState<Integ | null>(null)
   const [params] = useSearchParams()
-  const [open, setOpen] = useState<Key | null>(() => (['instagram', 'ai', 'telegram', 'webhook', 'catalog'].includes(params.get('open') || '') ? params.get('open') as Key : null))
+  const [open, setOpen] = useState<Key | null>(() => (['instagram', 'tgchat', 'ai', 'telegram', 'webhook', 'catalog'].includes(params.get('open') || '') ? params.get('open') as Key : null))
   const [token, setToken] = useState('')
   const [busy, setBusy] = useState('')
   const [aiDirty, setAiDirty] = useState<{ name: string; prompt: string } | null>(null)
@@ -95,7 +97,7 @@ export default function Integrations() {
   const base = `/api/accounts/${account.id}`
   const fail = (e: unknown) => {
     const code = e instanceof ApiError ? e.code : ''
-    toast(['tg_invalid', 'tg_no_chat', 'ai_unavailable', 'ai_failed'].includes(code) ? t(`err.${code}` as TKey) : t('common.error'), 'error')
+    toast(['tg_invalid', 'tg_no_chat', 'tg_https', 'tg_same_bot', 'tg_bot_taken', 'ai_unavailable', 'ai_failed'].includes(code) ? t(`err.${code}` as TKey) : t('common.error'), 'error')
   }
   const save = async (patch: Partial<Integ>) => {
     try { setD(await api.put<Integ>(`${base}/integrations`, patch)) } catch (e) { fail(e) }
@@ -104,6 +106,7 @@ export default function Integrations() {
 
   const state: Record<Key, State> = {
     instagram: d.instagram.active ? 'on' : 'setup',
+    tgchat: d.tg_channel.connected ? 'on' : 'setup',
     ai: !d.ai_available ? 'setup' : d.ai_enabled ? 'on' : 'off',
     telegram: d.telegram.connected ? 'on' : 'setup',
     webhook: d.webhook_flows.length ? 'on' : 'off',
@@ -113,6 +116,7 @@ export default function Integrations() {
   const onCount = keys.filter(k => state[k] === 'on').length
   const detail: Record<Key, string> = {
     instagram: `@${d.instagram.username}`,
+    tgchat: d.tg_channel.connected ? `@${d.tg_channel.bot}` : t('tgc.d_off'),
     ai: d.ai_enabled ? `${d.ai_name || 'AI'} · ${t('int2.ai.d_on')}` : t('int2.ai.d_off'),
     telegram: d.telegram.connected ? (d.telegram.bot ? `@${d.telegram.bot}` : d.telegram.chat) : t('int2.tg.d_off'),
     webhook: d.webhook_flows.length ? t('int2.wh.d_on', { n: d.webhook_flows.length }) : t('int2.wh.d_off'),
@@ -254,6 +258,71 @@ export default function Integrations() {
                 <input className="input font-mono text-[13px]" placeholder="123456789:AA..." value={token} onChange={e => setToken(e.target.value)} /></label>
               <Button className="mt-3 w-full" loading={busy === 'tg'} disabled={!token.trim()}
                 onClick={() => run('tg', async () => { setD(await api.post<Integ>(`${base}/telegram`, { bot_token: token })); setToken(''); toast(t('int2.tg.ok')) })}>{t('int.tg.connect')}</Button>
+            </div>
+          )}
+        </Drawer>
+      )}
+
+      {open === 'tgchat' && (
+        <Drawer k="tgchat" onClose={() => setOpen(null)}>
+          <p className="mb-5 text-[13.5px] leading-relaxed text-ink-2">{t('tgc.intro')}</p>
+          {d.tg_channel.connected ? (
+            <div className="space-y-5">
+              <div className="flex items-center gap-3 rounded-2xl bg-[#e8f4fb] p-4">
+                <span className="grid h-11 w-11 place-items-center rounded-full bg-[#229ED9] text-white"><BotMessageSquare className="h-5 w-5" /></span>
+                <div className="min-w-0 flex-1">
+                  <div className="text-[15px] font-bold text-[#0b3f5a]">{d.tg_channel.name || 'Telegram bot'}</div>
+                  <div className="truncate text-[12.5px] text-[#11577a]">@{d.tg_channel.bot}</div>
+                </div>
+                <a href={`https://t.me/${d.tg_channel.bot}`} target="_blank" rel="noreferrer" className="grid h-9 w-9 place-items-center rounded-xl bg-white text-[#229ED9]"><ExternalLink className="h-4 w-4" /></a>
+              </div>
+              <div>
+                <div className="mb-2 text-[13px] font-bold">{t('tgc.link')}</div>
+                <div className="flex gap-2">
+                  <input readOnly className="input font-mono text-[13px]" value={`https://t.me/${d.tg_channel.bot}`} onFocus={e => e.currentTarget.select()} />
+                  <Button variant="secondary" onClick={() => { navigator.clipboard?.writeText(`https://t.me/${d.tg_channel.bot}`).then(() => toast(t('tgc.copied'))).catch(() => {}) }}>
+                    <Copy className="h-4 w-4" />{t('tgc.copy')}</Button>
+                </div>
+              </div>
+              <div>
+                <div className="mb-2 text-[13px] font-bold">{t('tgc.works')}</div>
+                <ul className="space-y-1.5 text-[13.5px] text-ink-2">
+                  {(['tgc.f1', 'tgc.f2', 'tgc.f3', 'tgc.f4'] as TKey[]).map(k => (
+                    <li key={k} className="flex items-start gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />{t(k)}</li>
+                  ))}
+                </ul>
+                {!d.ai_enabled && <button onClick={() => setOpen('ai')} className="mt-2 inline-flex items-center gap-1 text-[13px] font-semibold text-brand-700 hover:underline">{t('ai3.title')}<ArrowRight className="h-3.5 w-3.5" /></button>}
+              </div>
+              <div className="rounded-2xl border border-line p-4">
+                <div className="mb-1.5 flex items-center justify-between gap-3">
+                  <span className="text-[14px] font-bold">{t('tgc.biz')}</span>
+                  <StatusPill s={d.tg_channel.business.connected ? 'on' : 'off'} />
+                </div>
+                <p className="text-[13px] leading-relaxed text-ink-3">
+                  {d.tg_channel.business.connected ? t('tgc.biz_on', { name: d.tg_channel.business.name }) : t('tgc.biz_off', { bot: d.tg_channel.bot })}
+                </p>
+                {d.tg_channel.business.connected && !d.tg_channel.business.can_reply && <p className="mt-2 text-[12.5px] font-medium text-amber-700">{t('tgc.biz_noreply')}</p>}
+              </div>
+              <button onClick={() => confirm(`${t('tgc.disconnect')}?`) && run('tgcdel', async () => setD(await api.del<Integ>(`${base}/tg-channel`)))}
+                className="text-[13px] font-semibold text-brand-600 hover:underline">{t('tgc.disconnect')}</button>
+            </div>
+          ) : (
+            <div>
+              {(['tgc.s1', 'tgc.s2', 'tgc.s3'] as TKey[]).map((k, i) => (
+                <div key={k} className="relative flex gap-3.5 pb-6">
+                  {i < 2 && <span className="absolute left-[13px] top-8 h-[calc(100%-28px)] w-px bg-line" />}
+                  <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-[#229ED9] text-[12.5px] font-bold text-white">{i + 1}</span>
+                  <div className="pt-0.5 text-[13.5px] leading-relaxed text-ink-2">
+                    {t(k)}
+                    {i === 0 && <a href="https://t.me/BotFather" target="_blank" rel="noreferrer" className="mt-2 flex w-fit items-center gap-1.5 rounded-xl bg-[#e8f4fb] px-3 py-1.5 text-[13px] font-semibold text-[#11577a] hover:bg-[#d5ebf7]"><Send className="h-3.5 w-3.5" />@BotFather</a>}
+                  </div>
+                </div>
+              ))}
+              {!d.tg_channel.https && <p className="mb-3 rounded-xl bg-amber-50 px-3 py-2 text-[12.5px] text-amber-800">{t('err.tg_https')}</p>}
+              <label className="block"><span className="label">{t('int.tg.token')}</span>
+                <input className="input font-mono text-[13px]" placeholder="123456789:AA..." value={token} onChange={e => setToken(e.target.value)} /></label>
+              <Button className="mt-3 w-full" loading={busy === 'tgc'} disabled={!token.trim()}
+                onClick={() => run('tgc', async () => { setD(await api.post<Integ>(`${base}/tg-channel`, { bot_token: token })); setToken(''); toast(t('tgc.ok')) })}>{t('tgc.connect')}</Button>
             </div>
           )}
         </Drawer>

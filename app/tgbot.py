@@ -15,11 +15,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from . import instagram as ig
-from . import services
+from . import channels, services
 from .config import settings
 from .models import Contact, IGAccount, TeamTg, TgLink, User, utcnow
 from .plans import is_active
-from .security import decrypt
 
 log = logging.getLogger("tgbot")
 
@@ -171,7 +170,7 @@ def handle_update(db: Session, account: IGAccount, update: dict) -> None:
         _reply(account, chat_id, t(account, "window"), message.get("message_id"))
         return
     try:
-        ig.send_dm(decrypt(account.access_token_enc), contact.igsid, {"text": text[:1000]})
+        channels.send(db, account, contact, {"text": text[:1000]})
     except ig.IGError as e:
         _reply(account, chat_id, f"{t(account, 'failed')}: {e}"[:300], message.get("message_id"))
         return

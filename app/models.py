@@ -104,6 +104,12 @@ class IGAccount(Base):
     quick_replies_json: Mapped[str] = mapped_column(Text, default="[]")  # chatdagi tayyor javoblar
     tg_secret: Mapped[str] = mapped_column(String(64), default="")
     tg_bot_username: Mapped[str] = mapped_column(String(64), default="")
+    # Telegram kanali: mijozlar yozadigan bot (xabarnoma botidan alohida) va Telegram Business ulanishi
+    tgc_bot_token_enc: Mapped[str] = mapped_column(Text, default="")
+    tgc_bot_username: Mapped[str] = mapped_column(String(64), default="")
+    tgc_bot_name: Mapped[str] = mapped_column(String(120), default="")
+    tgc_secret: Mapped[str] = mapped_column(String(64), default="")
+    tgc_business_json: Mapped[str] = mapped_column(Text, default="")  # {"id", "user_id", "name", "enabled"}
     # CRM bosqichlari (bo'sh — standart bosqichlar egasining tilida)
     crm_stages_json: Mapped[str] = mapped_column(Text, default="")
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
@@ -215,7 +221,13 @@ class Contact(Base):
     def fields(self, value: dict) -> None:
         self.fields_json = json.dumps(value, ensure_ascii=False)
 
+    @property
+    def channel(self) -> str:
+        return "tg" if self.igsid.startswith("tg:") else "manual" if self.igsid.startswith("manual:") else "ig"
+
     def can_message(self) -> bool:
+        if self.igsid.startswith("tg:"):
+            return True  # Telegram'da 24 soat qoidasi yo'q
         return bool(self.last_inbound_at and utcnow() - self.last_inbound_at < timedelta(hours=24))
 
     def bot_paused(self) -> bool:
@@ -452,3 +464,13 @@ class AiUsage(Base):
     output_tokens: Mapped[int] = mapped_column(Integer, default=0)
     cost_micro: Mapped[int] = mapped_column(Integer, default=0)  # millionlik dollar (1 = $0.000001)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
+class TgCallback(Base):
+    """Telegram tugmasi callback_data 64 baytdan oshmasligi kerak — uzun payload shu yerda saqlanadi."""
+
+    __tablename__ = "tg_callbacks"
+
+    key: Mapped[str] = mapped_column(String(24), primary_key=True)
+    payload: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)

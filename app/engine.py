@@ -23,7 +23,7 @@ from .db import SessionLocal
 from .flows import field_key, trigger_of
 from .models import (SEND_KINDS, Broadcast, Contact, EventLog, Flow, FlowSession, IGAccount, Message, NodeStat,
                      ProcessedEvent, ScheduledJob, utcnow)
-from . import aimanager, catalog, crm, services, tgbot
+from . import aimanager, catalog, channels, crm, services, tgbot
 from .plans import account_owner_active
 from .security import decrypt, encrypt
 
@@ -273,7 +273,7 @@ def send(ctx: Ctx, message: dict, desc: str) -> bool:
             ctx.private_used = True
             ctx.log("private_reply", desc)
         elif ctx.contact.can_message():
-            ig.send_dm(ctx.token, ctx.contact.igsid, message)
+            channels.send(ctx.db, ctx.account, ctx.contact, message)
             ctx.log("dm_reply", desc)
         else:
             # Instagram ruxsat bermaydi: mijoz javob bermaguncha kutish kerak
@@ -305,6 +305,8 @@ def build_message(ctx: Ctx, node: dict) -> tuple[dict, str]:
 
 
 def check_follows(ctx: Ctx) -> bool:
+    if channels.is_tg(ctx.contact):
+        return True  # Telegram'da Instagram obunasini tekshirib bo'lmaydi
     try:
         profile = ig.get_user_profile(ctx.token, ctx.contact.igsid)
     except ig.IGError as e:
@@ -616,7 +618,10 @@ def ensure_profile(db: Session, account: IGAccount, contact: Contact) -> None:
         return
     contact.profile_checked = True
     try:
-        apply_profile(contact, ig.get_user_profile(decrypt(account.access_token_enc), contact.igsid))
+        if channels.is_tg(contact):
+            apply_profile(contact, channels.profile(account, contact))
+        else:
+            apply_profile(contact, ig.get_user_profile(decrypt(account.access_token_enc), contact.igsid))
     except Exception as e:  # noqa: BLE001
         log.info("profile @%s: %s", contact.igsid, e)
     db.commit()
@@ -641,6 +646,7 @@ def refresh_avatars(account_id: int, limit: int = 12) -> int:
         stale = utcnow() - AVATAR_TTL
         rows = db.scalars(select(Contact).where(
             Contact.account_id == account_id, Contact.last_message_at.is_not(None), ~Contact.igsid.like("manual:%"),
+            ~Contact.igsid.like("tg:%"),
             (Contact.avatar_at.is_(None)) | (Contact.avatar_at < stale))
             .order_by(Contact.last_message_at.desc()).limit(limit)).all()
         for c in rows:
@@ -701,6 +707,10 @@ def handle_echo(db: Session, account: IGAccount, event: dict) -> None:
 def sync_history(db: Session, account: IGAccount, contact: Contact) -> int:
     """Instagram'dagi suhbat tarixini (ikkala tomon) chatga qo'shadi. Qo'shilganlar sonini qaytaradi."""
     if contact.igsid.startswith("manual:"):
+        return 0
+    if channels.is_tg(contact):  # Telegram tarixini bot o'qiy olmaydi — faqat ChatFlow ko'rgan xabarlar
+        contact.history_synced = True
+        db.commit()
         return 0
     try:
         items = ig.conversation_history(decrypt(account.access_token_enc), contact.igsid)
@@ -841,9 +851,10 @@ def handle_order(db: Session, account: IGAccount, contact: Contact, product_id: 
     fields["product"] = p.name[:200]
     contact.fields = fields
     db.commit()
-    crm.add_note(db, contact, f"🛒 {p.name}" + (f" — {p.price}" if p.price else ""), "⚡ Instagram")
+    src = "⚡ Telegram" if channels.is_tg(contact) else "⚡ Instagram"
+    crm.add_note(db, contact, f"🛒 {p.name}" + (f" — {p.price}" if p.price else ""), src)
     if not contact.stage:
-        crm.set_stage(db, contact, crm.get_stages(account)[0]["id"], "⚡ Instagram")
+        crm.set_stage(db, contact, crm.get_stages(account)[0]["id"], src)
     log_event(db, account, contact, "click", f"[🛒 {p.name}]", p.name)
     if account.tg_chat_id:
         notify_telegram(db, account, contact_card(contact, f"🛒 {p.name}" + (f" — {p.price}" if p.price else "")), contact)
@@ -856,7 +867,7 @@ def handle_order(db: Session, account: IGAccount, contact: Contact, product_id: 
     lang = contact_lang(db, contact)
     reply = catalog.t(account, "thanks" if has_phone else "ask_phone", lang, p=catalog.localized(db, p, lang)["name"])
     try:
-        ig.send_dm(decrypt(account.access_token_enc), contact.igsid, {"text": reply})
+        channels.send(db, account, contact, {"text": reply})
         record_message(db, account.id, contact, "out", reply, "ai")
     except ig.IGError as e:
         log_event(db, account, contact, "error", p.name, f"order → {e}")
@@ -873,7 +884,6 @@ def run_broadcast(broadcast_id: int) -> None:
         if not b:
             return
         account = db.get(IGAccount, b.account_id)
-        token = decrypt(account.access_token_enc)
         buttons = [ig.url_button(x["title"], x["url"]) for x in _json.loads(b.buttons_json or "[]")]
         message = ig.build_message(b.text, buttons)
         for contact in broadcast_audience(db, account.id, b.tag, b.stage or ""):
@@ -882,7 +892,7 @@ def run_broadcast(broadcast_id: int) -> None:
                 break
             text = fill(b.text, contact)
             try:
-                ig.send_dm(token, contact.igsid, ig.build_message(text, buttons) if "{" in b.text else message)
+                channels.send(db, account, contact, ig.build_message(text, buttons) if "{" in b.text else message)
                 b.sent += 1
                 log_event(db, account, contact, "broadcast", "", text[:200])
                 record_message(db, account.id, contact, "out", text, "broadcast")
@@ -908,9 +918,10 @@ def run_broadcast(broadcast_id: int) -> None:
 
 
 def broadcast_window(db: Session, account_id: int) -> list[Contact]:
-    """Instagram 24 soat qoidasi: oxirgi 23.5 soatda yozganlar."""
+    """Instagram 24 soat qoidasi: oxirgi 23.5 soatda yozganlar. Telegram mijozlari — hammasi (cheklov yo'q)."""
     since = utcnow() - timedelta(hours=23, minutes=30)
-    return db.scalars(select(Contact).where(Contact.account_id == account_id, Contact.last_inbound_at >= since)).all()
+    return db.scalars(select(Contact).where(Contact.account_id == account_id, (Contact.last_inbound_at >= since)
+                                            | Contact.igsid.like("tg:%"))).all()
 
 
 def broadcast_audience(db: Session, account_id: int, tag: str = "", stage: str = "") -> list[Contact]:

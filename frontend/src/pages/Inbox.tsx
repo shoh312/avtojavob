@@ -36,6 +36,7 @@ function useDayLabel() {
 
 function WindowPill({ c }: { c: Conv }) {
   const { t } = useI18n()
+  if (c.channel === 'tg') return <span className="chip bg-[#e8f4fb] text-[#11577a]"><Send className="mr-1 h-3 w-3" />{t('tgc.pill')}</span>
   if (!c.can_message) return <span className="chip bg-soft text-ink-3"><Clock className="mr-1 h-3 w-3" />{t('inbox2.window_closed')}</span>
   const h = c.window_left_h ?? 24
   return <span className={`chip ${h < 3 ? 'bg-brand-50 text-brand-700' : 'bg-emerald-50 text-emerald-700'}`}><Clock className="mr-1 h-3 w-3" />{t('inbox2.window_left', { h: h < 1 ? '<1' : Math.floor(h) })}</span>
@@ -89,7 +90,7 @@ function InfoPanel({ c, stages, onOpenCard, onClose }: { c: Conv; stages: Stage[
         <div className="flex flex-col items-center text-center">
           <Avatar name={c.username || c.name || '?'} src={c.avatar_url || null} size={72} />
           <div className="mt-3 text-[16px] font-bold">{c.name || who(c)}</div>
-          {c.username && c.name && <a href={`https://instagram.com/${c.username}`} target="_blank" rel="noreferrer" className="mt-0.5 inline-flex items-center gap-1 text-[12.5px] text-ink-3 hover:text-ink">@{c.username}<ExternalLink className="h-3 w-3" /></a>}
+          {c.username && c.name && <a href={c.channel === 'tg' ? `https://t.me/${c.username}` : `https://instagram.com/${c.username}`} target="_blank" rel="noreferrer" className="mt-0.5 inline-flex items-center gap-1 text-[12.5px] text-ink-3 hover:text-ink">@{c.username}<ExternalLink className="h-3 w-3" /></a>}
           <div className="mt-3 flex flex-wrap justify-center gap-1.5">
             {st && <span className="chip"><span className={`mr-1.5 h-2 w-2 rounded-full ${STAGE_DOT[st.color] || 'bg-slate-400'}`} />{st.name}</span>}
             {c.follows && <span className="chip bg-violet-50 text-violet-700">{t('inbox2.follows')}</span>}
@@ -378,12 +379,13 @@ export default function Inbox() {
           ) : items.map(c => {
             const st = stageOf(c.stage)
             const active = selected === c.id
-            const urgent = c.can_message && (c.window_left_h ?? 24) < 3
+            const urgent = c.channel !== 'tg' && c.can_message && (c.window_left_h ?? 24) < 3
             return (
               <button key={c.id} onClick={() => pick(c.id)}
                 className={`mb-0.5 flex w-full items-center gap-3 rounded-2xl px-3 py-2.5 text-left transition ${active ? 'bg-ink text-white' : 'hover:bg-soft'}`}>
                 <span className={`relative shrink-0 rounded-full p-[2px] ${c.unread && !active ? 'bg-gradient-to-br from-[#f58529] via-[#dd2a7b] to-[#8134af]' : ''}`}>
                   <span className="block rounded-full bg-white"><Avatar name={c.username || c.name || '?'} src={c.avatar_url || null} size={42} /></span>
+                  {c.channel === 'tg' && <span className="absolute -bottom-0.5 -left-0.5 grid h-5 w-5 place-items-center rounded-full bg-[#229ED9] text-white ring-2 ring-white" title="Telegram"><Send className="h-2.5 w-2.5" /></span>}
                   {c.bot_paused && <span className="absolute -bottom-0.5 -right-0.5 grid h-5 w-5 place-items-center rounded-full bg-amber-400 text-white ring-2 ring-white"><Hand className="h-2.5 w-2.5" /></span>}
                 </span>
                 <span className="min-w-0 flex-1">
