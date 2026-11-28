@@ -60,12 +60,13 @@ def _system(cfg: Cfg, account: IGAccount, products: list, followup: bool, curren
         "If the customer asks the price (or wants to buy) without naming the product and there are several, briefly "
         "list them and ask which one interests them — don't send all prices at once.",
         "When you mention specific products, add their tags at the very end of the reply, e.g. [[product:12]] (max 3); "
-        "the customer automatically gets a card with photo, price and an Order button.",
+        "the customer automatically gets a card with photo, price, full description and an Order button — so when "
+        "you add a tag, do NOT repeat the product details in your text (one short sentence is enough).",
         "Greet only at the start of the conversation. Never ask for card numbers, passwords or codes.",
     ]
     if cfg.leads:
         rules += [
-            "When the product is clear: give its price and one short benefit, then in ONE sentence ask for the contact "
+            "When the product is clear: give its price and one short benefit (or just attach its card), then in ONE sentence ask for the contact "
             "details you don't have yet: name, phone number and email. Ask once; don't insist.",
             "When the customer sends contact details, put them into \"fields\".",
         ]

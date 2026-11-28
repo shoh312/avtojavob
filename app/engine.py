@@ -860,8 +860,10 @@ def handle_order(db: Session, account: IGAccount, contact: Contact, product_id: 
         notify_telegram(db, account, contact_card(contact, f"🛒 {p.name}" + (f" — {p.price}" if p.price else "")), contact)
     # AI menejerga biriktirilgan mijoz — suhbatni u davom ettiradi
     if aimanager.reply(db, account, contact, f"[🛒 {p.name}]",
-                       hint=f"[The customer pressed «Order» on «{p.name}» ({p.price}). Confirm the choice and ask for "
-                            f"the contact details you don't have yet (name, phone, email).]"):
+                       hint=f"[The customer pressed «Order» on «{p.name}». They have already seen its price and description — "
+                            f"do NOT repeat them and add no product tags. In 1-2 short sentences confirm the choice and ask "
+                            f"only for the contact details you don't have yet (name, phone, email). If you already have "
+                            f"name and phone, just thank them and say a colleague will contact them shortly.]"):
         return
     has_phone = bool(contact.fields.get("phone"))
     lang = contact_lang(db, contact)
