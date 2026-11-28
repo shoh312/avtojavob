@@ -7,7 +7,7 @@ import { useAuth } from '../auth'
 import { useI18n } from '../i18n'
 import { Spinner } from '../components/ui'
 import { AreaChart, type Point } from '../components/charts'
-import { IgAvatar } from '../components/Phone'
+import { ChannelAvatar } from '../components/Phone'
 
 type Data = { flow: FlowSummary; days: number; started: number; converted: number; conversion: number
   series: { started: Point[]; converted: Point[] } }
@@ -35,7 +35,7 @@ export default function FlowAnalytics() {
         </div>
 
         <div className="mb-6 flex items-center gap-3.5">
-          <IgAvatar account={account} size={56} />
+          <ChannelAvatar account={account} channel={d.flow.channel} size={56} />
           <div className="min-w-0">
             <div className="text-[13px] text-ink-3">{account?.username}</div>
             <h1 className="truncate text-[24px] font-bold leading-tight tracking-tight">{d.flow.name}</h1>
