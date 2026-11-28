@@ -12,6 +12,7 @@ Telegram'da 24 soat qoidasi yo'q — mijoz botni bir marta ishga tushirgan bo'ls
 
 import hashlib
 import json
+import re
 import logging
 import secrets
 from datetime import timedelta
@@ -154,6 +155,77 @@ def _tg_send(db: Session, account: IGAccount, contact: Contact, message: dict) -
     if media and payload.get("url"):
         return _call(account, contact, media[0], **{media[1]: payload["url"]})
     raise ig.IGError("telegram: unsupported message")
+
+
+_PHONE_ASK = re.compile(r"телефон|telefon|phone|рақам|raqam|номер|nomer", re.I)
+
+
+def asks_phone(text: str) -> bool:
+    return bool(_PHONE_ASK.search(text or ""))
+
+
+def _phone_kb(account: IGAccount, lang: str | None) -> dict:
+    from . import catalog
+    return {"keyboard": [[{"text": catalog.t(account, "share_phone", lang), "request_contact": True}]],
+            "resize_keyboard": True, "one_time_keyboard": True}
+
+
+def _card(db: Session, account: IGAccount, p, lang: str | None) -> tuple[str, str | None, dict | None]:
+    """Telegram mahsulot kartochkasi: to'liq matn (nom, narx, tavsif), rasm va tugmalar."""
+    from . import catalog
+    loc = catalog.localized(db, p, lang)
+    text = "\n".join(x for x in (f"🛍 {loc['name']}", f"💰 {loc['price']}" if loc["price"] else "") if x)
+    if (loc["description"] or "").strip():
+        text += f"\n\n{loc['description'].strip()}"
+    buttons = [{"type": "postback", "title": catalog.t(account, "order_btn", lang), "payload": f"{catalog.ORDER_PREFIX}{p.id}"}]
+    if p.url:
+        buttons.append({"type": "web_url", "title": catalog.t(account, "more_btn", lang), "url": p.url})
+    img = catalog.image_url(p)
+    return text, img if img and img.startswith("https://") else None, _keyboard(db, buttons)
+
+
+def _send_card(account: IGAccount, contact: Contact, text: str, img: str | None, kb: dict | None) -> None:
+    if img:
+        try:
+            if len(text) <= 1024:
+                _call(account, contact, "sendPhoto", **_with_kb({"photo": img, "caption": text}, kb))
+                return
+            _call(account, contact, "sendPhoto", photo=img)
+        except ig.IGError as e:  # rasm ochilmadi — matn bilan yuboramiz
+            log.info("tg photo %s: %s", img, e)
+    _call(account, contact, "sendMessage", **_with_kb({"text": text[:4000]}, kb))
+
+
+def send_text(db: Session, account: IGAccount, contact: Contact, text: str, lang: str | None = None,
+              ask_phone: bool = False) -> None:
+    """Oddiy javob; telefon so'ralsa — «Raqamni yuborish» tugmasi (faqat bot chatida, Business'da emas)."""
+    if not is_tg(contact):
+        send(db, account, contact, {"text": text})
+        return
+    params = {"text": text[:4000] or "…"}
+    if not contact.igsid.startswith(TG_BIZ):
+        if ask_phone and not contact.fields.get("phone"):
+            params["reply_markup"] = _phone_kb(account, lang)
+        elif contact.fields.get("phone"):
+            params["reply_markup"] = {"remove_keyboard": True}
+    _call(account, contact, "sendMessage", **params)
+
+
+def send_ai(db: Session, account: IGAccount, contact: Contact, reply: str, products: list, lang: str | None) -> None:
+    """AI javobi Telegram'da: mahsulot ma'lumoti bitta to'liq xabarda (rasm + nom + narx + tavsif + tugma).
+    Telefon so'ralsa — avval kartochka, keyin savol telefon ulashish tugmasi bilan."""
+    ask = bool(reply) and asks_phone(reply) and not contact.fields.get("phone")
+    cards = [_card(db, account, p, lang) for p in products[:3]]
+    if reply and cards and not ask:
+        text, img, kb = cards[0]
+        cards[0] = (f"{reply}\n\n{text}", img, kb)
+        reply = ""
+    if reply and not ask:
+        send_text(db, account, contact, reply, lang)
+    for text, img, kb in cards:
+        _send_card(account, contact, text, img, kb)
+    if reply and ask:
+        send_text(db, account, contact, reply, lang, ask_phone=True)
 
 
 # ---------------------------------------------------------------- profil

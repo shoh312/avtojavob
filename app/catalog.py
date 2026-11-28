@@ -29,6 +29,8 @@ TAG = re.compile(r"\[\[\s*product\s*:\s*(\d+)\s*\]\]", re.I)
 TXT = {
     "order_btn": {"uz": "🛒 Buyurtma berish", "ru": "🛒 Заказать", "tj": "🛒 Фармоиш додан", "en": "🛒 Order"},
     "more_btn": {"uz": "Batafsil", "ru": "Подробнее", "tj": "Муфассал", "en": "Details"},
+    "share_phone": {"uz": "📱 Raqamni yuborish", "ru": "📱 Отправить номер", "tj": "📱 Фиристодани рақам",
+                    "en": "📱 Share phone number"},
     "ask_phone": {"uz": "Ajoyib tanlov! 🙌 «{p}» uchun ismingiz, telefon raqamingiz va email'ingizni yozing — menejerimiz tez orada bog'lanadi.",
                   "ru": "Отличный выбор! 🙌 Чтобы оформить «{p}», напишите ваше имя, телефон и email — менеджер скоро свяжется.",
                   "tj": "Интихоби олӣ! 🙌 Барои «{p}» ном, рақами телефон ва email-и худро нависед — менеҷер ба зудӣ тамос мегирад.",

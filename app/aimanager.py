@@ -189,10 +189,14 @@ def _apply(db: Session, cfg: Cfg, account: IGAccount, contact: Contact, data: di
     chosen = [p for pid in ids for p in products if p.id == pid]
     if not reply and not chosen:
         return False
+    # mijoz ma'lumotlari javobdan oldin saqlanadi (Telegram: telefon bor bo'lsa ulashish tugmasi chiqmaydi)
+    new = save_fields(db, contact, data.get("fields")) if cfg.leads else {}
     try:
-        if reply:
+        if channels.is_tg(contact):
+            channels.send_ai(db, account, contact, reply[:1000], chosen, contact_lang(db, contact))
+        elif reply:
             channels.send(db, account, contact, {"text": reply[:1000]})
-        if chosen:
+        if chosen and not channels.is_tg(contact):
             channels.send(db, account, contact, catalog.product_cards(account, chosen, contact_lang(db, contact), db))
     except ig.IGError as e:
         log_event(db, account, contact, "error", incoming, f"ai → {e}")
@@ -202,7 +206,6 @@ def _apply(db: Session, cfg: Cfg, account: IGAccount, contact: Contact, data: di
     record_message(db, account.id, contact, "out", (reply + cards).strip(), "ai")
 
     if cfg.leads:
-        new = save_fields(db, contact, data.get("fields"))
         if new:
             log_event(db, account, contact, "answer", incoming, ", ".join(f"{k} = {v}" for k, v in new.items()))
             if not contact.stage:

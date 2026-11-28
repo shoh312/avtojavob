@@ -867,7 +867,7 @@ def handle_order(db: Session, account: IGAccount, contact: Contact, product_id: 
     lang = contact_lang(db, contact)
     reply = catalog.t(account, "thanks" if has_phone else "ask_phone", lang, p=catalog.localized(db, p, lang)["name"])
     try:
-        channels.send(db, account, contact, {"text": reply})
+        channels.send_text(db, account, contact, reply, lang, ask_phone=not has_phone)
         record_message(db, account.id, contact, "out", reply, "ai")
     except ig.IGError as e:
         log_event(db, account, contact, "error", p.name, f"order → {e}")

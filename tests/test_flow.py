@@ -1926,6 +1926,35 @@ def test_telegram_channel(client, monkeypatch):
     with SessionLocal() as db:
         assert db.get(Contact, cid).fields["product"] == "Cyberlab"
 
+    # AI: mahsulot ma'lumoti bitta to'liq xabarda; telefon so'ralsa — «Raqamni yuborish» tugmasi
+    answers = iter([{"reply": f"Mana kurs [[product:{pid}]]"},
+                    {"reply": "Ismingiz va telefon raqamingizni yuboring"},
+                    {"reply": "Rahmat!", "fields": {"name": "Vali"}}])
+    monkeypatch.setattr(services, "ai_chat_json", lambda db, s, h, **k: (json.dumps(next(answers)), None))
+    client.put(f"/api/accounts/{acc}/integrations", json={"ai_enabled": True}, headers=H)
+    new_user = {"id": 5002, "is_bot": False, "first_name": "Vali"}
+    sent.clear()
+    upd({"update_id": 10, "message": private(1, "kurslar?", new_user)})
+    outs = [p for m, p in sent if m in ("sendMessage", "sendPhoto")]
+    assert len(outs) == 1
+    body = outs[0].get("caption") or outs[0]["text"]
+    assert body.startswith("Mana kurs") and "Cyberlab" in body and "Telegram bot, 7 kun" in body
+    assert outs[0]["reply_markup"]["inline_keyboard"][0][0]["callback_data"] == f"O:{pid}"
+    sent.clear()
+    upd({"update_id": 11, "message": private(2, "olaman", new_user)})
+    kb = next(p for m, p in sent if m == "sendMessage")["reply_markup"]
+    assert kb["keyboard"][0][0]["request_contact"] is True
+    sent.clear()
+    upd({"update_id": 12, "message": {"message_id": 3, "from": new_user, "chat": {"id": 5002, "type": "private"},
+                                      "contact": {"phone_number": "992981234567", "first_name": "Vali", "user_id": 5002}}})
+    assert next(p for m, p in sent if m == "sendMessage" and p["chat_id"] == "5002")["reply_markup"] == {"remove_keyboard": True}
+    with SessionLocal() as db:
+        c3 = db.query(Contact).filter_by(account_id=acc, igsid="tg:5002").one()
+        assert c3.fields["phone"] == "992981234567" and c3.stage
+    monkeypatch.setattr(services, "ai_chat_json",
+                        lambda db, s, h, **k: (json.dumps({"reply": "Салом! Чӣ лозим?"}), None))
+    client.put(f"/api/accounts/{acc}/integrations", json={"ai_enabled": False}, headers=H)
+
     # Telegram Business: egasi botni shaxsiy akkauntiga uladi
     owner = {"id": 9000, "is_bot": False, "first_name": "Owner"}
     upd({"update_id": 4, "business_connection": {"id": "BC1", "user": owner, "user_chat_id": 9000, "date": 1,
