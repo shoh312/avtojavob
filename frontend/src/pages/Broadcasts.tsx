@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { AlertTriangle, CheckCircle2, Clock, ExternalLink, Hourglass, Info, Megaphone, MessageCircleReply, Plus, RotateCcw, Send, Tag, Trash2, Users, X, XCircle } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, Instagram, Clock, ExternalLink, Hourglass, Info, Megaphone, MessageCircleReply, Plus, RotateCcw, Send, Tag, Trash2, Users, X, XCircle } from 'lucide-react'
 import { api, ApiError } from '../api'
 import { useAuth } from '../auth'
 import { useI18n, useTimeAgo, type TKey } from '../i18n'
@@ -9,11 +9,11 @@ import { Onboarding } from './Home'
 
 type Bc = {
   id: number; text: string; tag: string; stage: string; status: string; total: number; sent: number; failed: number
-  replies: number; reply_rate: number; buttons: { title: string; url: string }[]; created_at: string
+  replies: number; reply_rate: number; buttons: { title: string; url: string }[]; created_at: string; channel: 'ig' | 'tg'
 }
 type Stats = { count: number; sent: number; replies: number; reply_rate: number }
 type Stage = { id: string; name: string; color: string; n: number }
-type Audience = { eligible: number; window: number; closing_soon: number; total: number; tags: { tag: string; n: number }[]; stages: Stage[] }
+type Audience = { eligible: number; window: number; closing_soon: number; total: number; channel: 'ig' | 'tg'; tg_connected: boolean; tags: { tag: string; n: number }[]; stages: Stage[] }
 type Btn = { title: string; url: string }
 
 const SAMPLE = { name: 'Ali', username: '@ali_client', phone: '+992 90 123 45 67' }
@@ -51,7 +51,7 @@ export default function Broadcasts() {
   const [items, setItems] = useState<Bc[] | null>(null)
   const [stats, setStats] = useState<Stats | null>(null)
   const [aud, setAud] = useState<Audience | null>(null)
-  const [form, setForm] = useState({ text: '', tag: '', stage: '', buttons: [] as Btn[] })
+  const [form, setForm] = useState({ text: '', tag: '', stage: '', buttons: [] as Btn[], channel: 'ig' as 'ig' | 'tg' })
   const [busy, setBusy] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const textRef = useRef<HTMLTextAreaElement>(null)
@@ -65,9 +65,9 @@ export default function Broadcasts() {
   useEffect(() => { load() }, [load])
   useEffect(() => {
     if (!account) return
-    api.get<Audience>(`/api/broadcasts/audience?account_id=${account.id}&tag=${encodeURIComponent(form.tag)}&stage=${encodeURIComponent(form.stage)}`)
+    api.get<Audience>(`/api/broadcasts/audience?account_id=${account.id}&tag=${encodeURIComponent(form.tag)}&stage=${encodeURIComponent(form.stage)}&channel=${form.channel}`)
       .then(setAud).catch(() => {})
-  }, [account, form.tag, form.stage])
+  }, [account, form.tag, form.stage, form.channel])
   useEffect(() => {
     if (!items?.some(b => b.status === 'running')) return
     const timer = setInterval(load, 3000)
@@ -109,7 +109,7 @@ export default function Broadcasts() {
   }
 
   const reuse = (b: Bc) => {
-    setForm({ text: b.text, tag: b.tag, stage: b.stage, buttons: b.buttons || [] })
+    setForm({ text: b.text, tag: b.tag, stage: b.stage, buttons: b.buttons || [], channel: b.channel || 'ig' })
     topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
 
@@ -120,6 +120,18 @@ export default function Broadcasts() {
     <>
       <div ref={topRef} />
       <PageHeader title={t('bc.title')} sub={t('bc.sub')} />
+
+      <div className="mb-4 inline-flex rounded-2xl bg-soft p-1">
+        {([['ig', Instagram, 'text-[#dd2a7b]'], ['tg', Send, 'text-[#229ED9]']] as const).map(([k, Icon, color]) => (
+          <button key={k} type="button" onClick={() => setForm(f => ({ ...f, channel: k, tag: '', stage: '' }))}
+            className={`inline-flex h-9 items-center gap-2 rounded-xl px-4 text-[13.5px] font-semibold transition ${form.channel === k ? 'bg-white shadow-sm' : 'text-ink-3 hover:text-ink'}`}>
+            <Icon className={`h-4 w-4 ${color}`} />{t(`ch.${k}` as TKey)}
+          </button>
+        ))}
+      </div>
+      {form.channel === 'tg' && aud && !aud.tg_connected && (
+        <div className="mb-4 flex items-center gap-2 rounded-2xl bg-amber-50 px-4 py-3 text-[13px] text-amber-800"><AlertTriangle className="h-4 w-4 shrink-0" />{t('bc2.tg_off')}</div>
+      )}
 
       {/* 24 soatlik oyna + statistika */}
       <div className="mb-6 grid grid-cols-3 gap-2.5 sm:gap-3 md:grid-cols-[1.4fr_1fr_1fr_1fr]">
@@ -136,9 +148,9 @@ export default function Broadcasts() {
               <Hourglass className="h-5 w-5 text-brand-600" />
             </div>
             <div className="min-w-0">
-              <div className="text-[12px] font-semibold uppercase tracking-wider text-ink-4">{t('bc2.window')}</div>
+              <div className="text-[12px] font-semibold uppercase tracking-wider text-ink-4">{t(form.channel === 'tg' ? 'bc2.tg_window' : 'bc2.window')}</div>
               <div className="text-[28px] font-extrabold leading-tight tracking-tight">{aud ? win : '…'}<span className="ml-1 text-[14px] font-medium text-ink-4">/ {aud?.total ?? '…'}</span></div>
-              <div className="text-[12.5px] text-ink-3">{t('bc2.window_d')}</div>
+              <div className="text-[12.5px] text-ink-3">{t(form.channel === 'tg' ? 'bc2.tg_window_d' : 'bc2.window_d')}</div>
             </div>
           </div>
           {!!aud?.closing_soon && (
@@ -290,6 +302,7 @@ export default function Broadcasts() {
                     <div className="flex flex-wrap items-center gap-2 text-[12px]">
                       <span className={`inline-flex items-center gap-1 font-semibold ${tone}`}><Icon className={`h-3.5 w-3.5 ${st === 'running' ? 'animate-pulse' : ''}`} />{t(`bc.status.${st}` as TKey)}</span>
                       <span className="text-ink-4">· {ago(b.created_at)}</span>
+                      {b.channel === 'tg' ? <Send className="h-3.5 w-3.5 text-[#229ED9]" /> : <Instagram className="h-3.5 w-3.5 text-[#dd2a7b]" />}
                       {b.tag && <span className="chip font-mono text-[11px]">#{b.tag}</span>}
                       {b.stage && <span className="chip text-[11px]"><span className="mr-1 h-1.5 w-1.5 rounded-full" style={{ background: stageName[b.stage]?.color || '#999' }} />{stageName[b.stage]?.name || b.stage}</span>}
                     </div>

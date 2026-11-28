@@ -319,10 +319,23 @@ def check_follows(ctx: Ctx) -> bool:
     return ctx.contact.follows
 
 
+def check_tg_member(ctx: Ctx, chat: str) -> bool:
+    if not channels.is_tg(ctx.contact):
+        return True  # Instagram mijozini Telegram kanalida tekshirib bo'lmaydi
+    try:
+        return channels.is_member(ctx.account, ctx.contact, chat)
+    except Exception as e:  # noqa: BLE001 — bot kanalda admin emas va hokazo
+        ctx.log("error", f"tg_member {chat} → {e}"[:300])
+        return True
+
+
 def evaluate(ctx: Ctx, d: dict) -> bool:
     check = d.get("check")
     if check == "follows":
         return check_follows(ctx)
+    if check == "tg_member":
+        from .flows import norm_tg_chat
+        return check_tg_member(ctx, norm_tg_chat(d.get("tg_chat") or ""))
     if check == "has_tag":
         return (d.get("tag") or "").strip() in ctx.contact.tags
     if check == "has_field":
@@ -442,9 +455,11 @@ def run_from(ctx: Ctx, node_id: str | None) -> None:
 
 # ---------------------------------------------------------------- triggerlar
 
-def find_flow(db: Session, account: IGAccount, kind: str, text: str, media_id: str | None = None):
+def find_flow(db: Session, account: IGAccount, kind: str, text: str, media_id: str | None = None,
+              channel: str = "ig"):
     flows = db.scalars(select(Flow).where(Flow.account_id == account.id, Flow.active.is_(True),
-                                          Flow.trigger_kind == kind).order_by(Flow.id)).all()
+                                          Flow.trigger_kind == kind, Flow.channel.in_((channel, "all")))
+                       .order_by(Flow.id)).all()
     candidates = []
     for f in flows:
         trig = trigger_of(f.graph)
@@ -805,12 +820,24 @@ def handle_messaging(db: Session, account: IGAccount, event: dict) -> None:
         return
     ensure_profile(db, account, contact)
 
+    channel = "tg" if channels.is_tg(contact) else "ig"
+    start_param = message.get("tg_start")
     if any(a.get("type") == "story_mention" for a in attachments):
         kind = "story_mention"
     elif (message.get("reply_to") or {}).get("story"):
         kind = "story_reply"
     else:
         kind = "dm"
+
+    if start_param is not None:  # Telegram /start [parametr] — salomlashuv ssenariysi
+        flow, trig = find_flow(db, account, "tg_start", start_param, channel=channel)
+        if flow and mark_processed(db, f"m:{mid}"):
+            for s in db.scalars(select(FlowSession).where(FlowSession.contact_id == contact.id)):
+                db.delete(s)
+            db.commit()
+            start_flow(make_ctx(db, account, contact, flow, incoming=text), trig)
+        if flow:
+            return
 
     if kind == "dm" and text and not db.scalar(select(FlowSession).where(FlowSession.contact_id == contact.id)):
         capture_lead(db, account, contact, text)
@@ -827,7 +854,7 @@ def handle_messaging(db: Session, account: IGAccount, event: dict) -> None:
         if not text:
             return
 
-    flow, trig = find_flow(db, account, kind, text)
+    flow, trig = find_flow(db, account, kind, text, channel=channel)
     if not flow:
         # Hech bir ssenariy mos kelmadi: AI yordamchi yoki operatorga xabarnoma
         if kind == "dm" and text and mark_processed(db, f"m:{mid}"):
@@ -888,7 +915,7 @@ def run_broadcast(broadcast_id: int) -> None:
         account = db.get(IGAccount, b.account_id)
         buttons = [ig.url_button(x["title"], x["url"]) for x in _json.loads(b.buttons_json or "[]")]
         message = ig.build_message(b.text, buttons)
-        for contact in broadcast_audience(db, account.id, b.tag, b.stage or ""):
+        for contact in broadcast_audience(db, account.id, b.tag, b.stage or "", b.channel or "ig"):
             if sends_last_hour(db, account.id) >= settings.HOURLY_SEND_LIMIT:
                 b.status = "limited"
                 break
@@ -919,15 +946,19 @@ def run_broadcast(broadcast_id: int) -> None:
         db.close()
 
 
-def broadcast_window(db: Session, account_id: int) -> list[Contact]:
-    """Instagram 24 soat qoidasi: oxirgi 23.5 soatda yozganlar. Telegram mijozlari — hammasi (cheklov yo'q)."""
+def broadcast_window(db: Session, account_id: int, channel: str | None = None) -> list[Contact]:
+    """Kimga yozish mumkin. Instagram: oxirgi 23.5 soatda yozganlar (24 soat qoidasi).
+    Telegram: botga yozgan hamma mijozlar (cheklov yo'q). channel=None — ikkalasi."""
     since = utcnow() - timedelta(hours=23, minutes=30)
-    return db.scalars(select(Contact).where(Contact.account_id == account_id, (Contact.last_inbound_at >= since)
-                                            | Contact.igsid.like("tg:%"))).all()
+    ig_ok = (Contact.last_inbound_at >= since) & ~Contact.igsid.like("tg:%") & ~Contact.igsid.like("manual:%")
+    tg_ok = Contact.igsid.like("tg:%")
+    cond = ig_ok if channel == "ig" else tg_ok if channel == "tg" else (ig_ok | tg_ok)
+    return db.scalars(select(Contact).where(Contact.account_id == account_id, cond)).all()
 
 
-def broadcast_audience(db: Session, account_id: int, tag: str = "", stage: str = "") -> list[Contact]:
-    return [c for c in broadcast_window(db, account_id)
+def broadcast_audience(db: Session, account_id: int, tag: str = "", stage: str = "",
+                       channel: str | None = None) -> list[Contact]:
+    return [c for c in broadcast_window(db, account_id, channel)
             if (not tag or tag in c.tags) and (not stage or (c.stage or "") == stage)]
 
 

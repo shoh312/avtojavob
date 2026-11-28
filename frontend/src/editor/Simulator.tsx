@@ -186,7 +186,9 @@ export default function Simulator({ nodes, edges, startId, startKey = 0, account
       commit({ ...st, entries: [...pre, sys(t('sim.tap_button'), MousePointerClick, 'warn')] })
       return
     }
-    if (!trigger || td.kind !== 'dm' || !keywordMatch(td, value)) {
+    const startHit = td.kind === 'tg_start' && /^\/start(\s|$)/.test(value.trim())
+      && (td.match !== 'exact' || keywordMatch({ ...td, match: 'exact' }, value.trim().slice(6).trim()))
+    if (!trigger || (!startHit && (td.kind !== 'dm' || !keywordMatch(td, value)))) {
       const why = isComment ? t('sim.use_comment') : td.kind === 'story_mention' ? t('sim.use_story') : t('sim.no_match')
       commit({ ...st, entries: [...pre, sys(why, X, 'warn')] })
       return
@@ -206,7 +208,8 @@ export default function Simulator({ nodes, edges, startId, startKey = 0, account
   }
 
   const placeholder = mode === 'comment' ? t('sim.comment_ph') : st.waiting?.kind === 'question' ? t('sim.answer_ph') : t('sim.msg_ph')
-  const keywords = String(td.keywords || '').split(',').map((k: string) => k.trim()).filter(Boolean).slice(0, 4)
+  const kwList = String(td.keywords || '').split(',').map((k: string) => k.trim()).filter(Boolean).slice(0, 4)
+  const keywords = td.kind === 'tg_start' ? (td.match === 'exact' ? kwList.map((k: string) => `/start ${k}`) : ['/start']) : kwList
   const botAvatar = <Avatar name={account?.username || 'IG'} src={account?.picture_url} size={24} />
   const { entries, waiting, contact, started } = st
 
@@ -247,7 +250,7 @@ export default function Simulator({ nodes, edges, startId, startKey = 0, account
             <div className="font-semibold text-ink-2">{t(`trig.${td.kind || 'dm'}` as TKey)}</div>
             {td.kind === 'story_mention' ? (
               <button onClick={mention} className="mt-2 rounded-lg bg-ink px-3 py-1.5 text-[12px] font-semibold text-white">{t('sim.mention')}</button>
-            ) : td.match === 'any' ? <div className="mt-0.5">{t('flows.any_text')}</div> : (
+            ) : td.match === 'any' && td.kind !== 'tg_start' ? <div className="mt-0.5">{t('flows.any_text')}</div> : (
               <div className="mt-2 flex flex-wrap justify-center gap-1.5">{keywords.map(k => (
                 <button key={k} onClick={() => setText(k)} className="rounded-full border border-[#e3e3e8] bg-white px-2.5 py-1 text-[12px] font-medium text-ink-2 hover:border-ink-4">{k}</button>
               ))}</div>

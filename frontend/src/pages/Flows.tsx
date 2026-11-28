@@ -1,12 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { ArrowDownWideNarrow, ArrowRight, ArrowUpNarrowWide, ChartLine, Copy, Link2, MoreHorizontal, Pencil, Plus, Power, Search, Sparkles, Trash2, Users, Workflow } from 'lucide-react'
-import { api, type FlowFull, type FlowSummary } from '../api'
+import { api, type FlowChannel, type FlowFull, type FlowSummary } from '../api'
 import { useAuth } from '../auth'
-import { useI18n, useTimeAgo } from '../i18n'
+import { useI18n, useTimeAgo, type TKey } from '../i18n'
 import { Button, Empty, Spinner, Toggle, useToast } from '../components/ui'
 import NewFlowModal from '../components/NewFlowModal'
-import { IgAvatar } from '../components/Phone'
+import { ChannelAvatar } from '../components/Phone'
 import { TRIGGER_META } from '../editor/meta'
 import { Onboarding } from './Home'
 
@@ -73,6 +73,7 @@ export default function Flows() {
   const [modal, setModal] = useState(false)
   const [q, setQ] = useState('')
   const [desc, setDesc] = useState(true)
+  const [chf, setChf] = useState<'' | FlowChannel>('')
 
   const load = useCallback(() => {
     if (!account) return
@@ -81,9 +82,10 @@ export default function Flows() {
   useEffect(load, [load])
 
   const shown = useMemo(() => {
-    const list = (flows || []).filter(f => !q.trim() || f.name.toLowerCase().includes(q.trim().toLowerCase()))
+    const list = (flows || []).filter(f => (!q.trim() || f.name.toLowerCase().includes(q.trim().toLowerCase()))
+      && (!chf || f.channel === chf || f.channel === 'all'))
     return [...list].sort((a, b) => (desc ? -1 : 1) * (a.created_at < b.created_at ? -1 : a.created_at > b.created_at ? 1 : a.id - b.id))
-  }, [flows, q, desc])
+  }, [flows, q, desc, chf])
 
   if (!account) return <Onboarding />
 
@@ -114,6 +116,15 @@ export default function Flows() {
             <Search className="absolute left-3 top-2.5 h-4 w-4 text-ink-4" />
             <input className="input h-9 pl-9" placeholder={t('fl.search')} value={q} onChange={e => setQ(e.target.value)} />
           </div>
+          {flows?.some(f => f.channel !== 'ig') && (
+            <div className="flex rounded-xl bg-soft p-0.5 text-[12.5px] font-semibold">
+              {(['', 'ig', 'tg'] as const).map(c => (
+                <button key={c} onClick={() => setChf(c)} className={`h-8 rounded-lg px-2.5 ${chf === c ? 'bg-white shadow-sm' : 'text-ink-3'}`}>
+                  {c ? t(`ch.${c}` as TKey) : t('fl.f_all')}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="flex rounded-xl bg-soft p-0.5">
             <button title={t('fl.newest')} onClick={() => setDesc(true)} className={`grid h-8 w-8 place-items-center rounded-lg ${desc ? 'bg-white shadow-sm' : 'text-ink-4'}`}><ArrowDownWideNarrow className="h-4 w-4" /></button>
             <button title={t('fl.oldest')} onClick={() => setDesc(false)} className={`grid h-8 w-8 place-items-center rounded-lg ${!desc ? 'bg-white shadow-sm' : 'text-ink-4'}`}><ArrowUpNarrowWide className="h-4 w-4" /></button>
@@ -151,7 +162,7 @@ export default function Flows() {
               <div key={f.id} onClick={() => nav(`/app/flows/${f.id}/analytics`)} className="group relative flex min-h-[188px] cursor-pointer flex-col rounded-2xl border border-line bg-white p-5 transition hover:border-[#d6d6dc] hover:shadow-card">
                 <div className="flex items-start gap-3">
                   <Link to={`/app/flows/${f.id}/analytics`} className="flex min-w-0 flex-1 items-center gap-3">
-                    <IgAvatar account={account} size={46} />
+                    <ChannelAvatar account={account} channel={f.channel} size={46} />
                     <div className="min-w-0">
                       <div className="truncate text-[12.5px] text-ink-3">{account.username}</div>
                       <div className="truncate text-[17px] font-semibold leading-tight group-hover:text-brand-700">{f.name}</div>

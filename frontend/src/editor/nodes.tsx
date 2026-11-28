@@ -120,9 +120,11 @@ export const TriggerNode = memo(({ id, data, selected }: NodeProps) => {
       <div className="flex items-center gap-2 text-[12px] text-ink-3"><TIcon className="h-3.5 w-3.5" />{t(tm.desc)}</div>
       {d.kind !== 'story_mention' && (
         <div className="mt-2 flex flex-wrap gap-1">
-          {d.match === 'any'
+          {d.kind === 'tg_start' && d.match !== 'exact'
+            ? <span className="chip font-mono text-[11.5px]">/start</span>
+            : d.match === 'any'
             ? <span className="chip bg-amber-50 text-amber-700">{t('flows.any_text')}</span>
-            : kws.slice(0, 6).map(k => <span key={k} className="chip font-mono text-[11.5px]">{k}</span>)}
+            : kws.slice(0, 6).map(k => <span key={k} className="chip font-mono text-[11.5px]">{d.kind === 'tg_start' ? `/start ${k}` : k}</span>)}
           {d.match !== 'any' && kws.length > 6 && <span className="chip">+{kws.length - 6}</span>}
         </div>
       )}
@@ -182,7 +184,8 @@ export const ConditionNode = memo(({ id, data, selected }: NodeProps) => {
   const { stats } = useContext(EditorCtx)
   const d = data as any
   const s = stats[id] || {}
-  const what = d.check === 'has_tag' ? `${t('insp.check.has_tag')}: ${d.tag || '…'}`
+  const what = d.check === 'tg_member' ? `${t('insp.check.tg_member')}: ${d.tg_chat || '…'}`
+    : d.check === 'has_tag' ? `${t('insp.check.has_tag')}: ${d.tag || '…'}`
     : d.check === 'has_field' ? `${t('insp.check.has_field')}: ${d.field || '…'}` : t('insp.check.follows')
   return (
     <Shell id={id} type="condition" selected={!!selected} footer={<>

@@ -42,9 +42,10 @@ export type AdminOverview = {
   series: { signups: SeriesPoint[]; sent: SeriesPoint[]; revenue: SeriesPoint[] }
 }
 export type Account = { id: number; username: string; name: string; picture_url: string; followers?: number; active: boolean; token_expires_at: string | null; disconnected?: boolean }
-export type TriggerKind = 'comment' | 'dm' | 'story_reply' | 'story_mention'
+export type TriggerKind = 'comment' | 'dm' | 'story_reply' | 'story_mention' | 'tg_start'
+export type FlowChannel = 'ig' | 'tg' | 'all'
 export type FlowSummary = {
-  id: number; account_id: number; name: string; active: boolean; runs: number; nodes: number
+  id: number; account_id: number; name: string; active: boolean; runs: number; nodes: number; channel: FlowChannel
   trigger: { kind: TriggerKind | null; keywords: string; match: string; media_caption: string }
   updated_at: string; created_at: string
 }
@@ -52,7 +53,7 @@ export type ValidationError = { node: string | null; code: string }
 export type GraphNode = { id: string; type: string; position: { x: number; y: number }; data: Record<string, any> }
 export type GraphEdge = { id: string; source: string; target: string; sourceHandle: string }
 export type FlowFull = FlowSummary & { graph: { nodes: GraphNode[]; edges: GraphEdge[] }; errors: ValidationError[] }
-export type Template = { key: string; icon: string; name: string; description: string }
+export type Template = { key: string; icon: string; name: string; description: string; channel: FlowChannel }
 export type Contact = {
   id: number; igsid: string; username: string; name: string; tags: string[]; fields: Record<string, string>
   follows: boolean | null; last_seen_at: string; created_at: string

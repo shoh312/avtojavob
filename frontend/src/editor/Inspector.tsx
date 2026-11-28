@@ -1,13 +1,14 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { CheckCircle2, ChevronDown, ExternalLink, Info, Loader2, MousePointerClick, Plus, Send, Trash2, X, XCircle } from 'lucide-react'
-import { api, type Media, type TriggerKind } from '../api'
+import { api, type Media, type TriggerKind, type FlowChannel } from '../api'
 import { useI18n, type TKey } from '../i18n'
-import { NODE_META, TRIGGER_META, uid, webhookSample, type NodeType } from './meta'
+import { CHECKS, NODE_META, TRIGGER_CHANNELS, TRIGGER_META, uid, webhookSample, type NodeType } from './meta'
 
 type Props = {
   node: { id: string; type: NodeType; data: Record<string, any> }
   accountId: number
   flow?: { id: number; name: string }
+  channel?: FlowChannel
   onChange: (patch: Record<string, any>) => void
   onDelete: () => void
   onClose: () => void
@@ -62,7 +63,7 @@ function TextWithVars({ value, onChange, rows = 4, max, placeholder }: { value: 
   )
 }
 
-function TriggerForm({ d, set, accountId }: { d: any; set: (p: any) => void; accountId: number }) {
+function TriggerForm({ d, set, accountId, channel }: { d: any; set: (p: any) => void; accountId: number; channel: FlowChannel }) {
   const { t } = useI18n()
   const [media, setMedia] = useState<Media[] | null>(null)
   useEffect(() => {
@@ -74,10 +75,10 @@ function TriggerForm({ d, set, accountId }: { d: any; set: (p: any) => void; acc
       <div>
         <span className="label">{t('insp.when')}</span>
         <div className="grid grid-cols-2 gap-2">
-          {(Object.keys(TRIGGER_META) as TriggerKind[]).map(k => {
+          {(Object.keys(TRIGGER_META) as TriggerKind[]).filter(k => TRIGGER_CHANNELS[k].includes(channel) || d.kind === k).map(k => {
             const m = TRIGGER_META[k], Icon = m.icon
             return (
-              <button key={k} type="button" onClick={() => set({ kind: k, ...(k === 'story_mention' ? { match: 'any' } : {}) })}
+              <button key={k} type="button" onClick={() => set({ kind: k, ...(k === 'story_mention' || k === 'tg_start' ? { match: 'any' } : {}) })}
                 className={`flex flex-col items-start gap-1.5 rounded-xl border p-2.5 text-left transition ${d.kind === k ? 'border-brand-500 bg-brand-50/60 ring-2 ring-brand-100' : 'border-line hover:bg-soft'}`}>
                 <Icon className={`h-4 w-4 ${d.kind === k ? 'text-brand-600' : 'text-ink-3'}`} />
                 <span className="text-[12.5px] font-semibold leading-tight">{t(m.label)}</span>
@@ -86,7 +87,18 @@ function TriggerForm({ d, set, accountId }: { d: any; set: (p: any) => void; acc
           })}
         </div>
       </div>
-      {d.kind !== 'story_mention' && (
+      {d.kind === 'tg_start' && (
+        <>
+          <Field label={t('insp.tg_param')} hint={t('insp.tg_param_hint')}>
+            <Segmented value={d.match === 'exact' ? 'exact' : 'any'} onChange={v => set({ match: v })}
+              options={[{ value: 'any', label: t('insp.tg_start_any') }, { value: 'exact', label: t('insp.tg_start_param') }]} />
+          </Field>
+          {d.match === 'exact' && (
+            <input className="input font-mono" value={d.keywords || ''} placeholder="smm, python" onChange={e => set({ keywords: e.target.value.replace(/[^A-Za-z0-9_,\s-]/g, '') })} />
+          )}
+        </>
+      )}
+      {d.kind !== 'story_mention' && d.kind !== 'tg_start' && (
         <>
           <Field label={t('insp.match')}>
             <select className="input" value={d.match || 'contains'} onChange={e => set({ match: e.target.value })}>
@@ -201,17 +213,25 @@ function QuestionForm({ d, set }: { d: any; set: (p: any) => void }) {
   )
 }
 
-function ConditionForm({ d, set }: { d: any; set: (p: any) => void }) {
+function ConditionForm({ d, set, channel }: { d: any; set: (p: any) => void; channel: FlowChannel }) {
   const { t } = useI18n()
   return (
     <div className="space-y-5">
       <Field label={t('insp.check')}>
         <select className="input" value={d.check || 'follows'} onChange={e => set({ check: e.target.value })}>
-          {['follows', 'has_tag', 'has_field'].map(c => <option key={c} value={c}>{t(`insp.check.${c}` as TKey)}</option>)}
+          {[...CHECKS[channel], ...(CHECKS[channel].includes(d.check || 'follows') ? [] : [d.check || 'follows'])].map(c => <option key={c} value={c}>{t(`insp.check.${c}` as TKey)}</option>)}
         </select>
       </Field>
       {d.check === 'has_tag' && <Field label={t('insp.tag')}><input className="input" value={d.tag || ''} onChange={e => set({ tag: e.target.value })} /></Field>}
       {d.check === 'has_field' && <Field label={t('insp.field')}><input className="input font-mono" value={d.field || ''} placeholder="phone" onChange={e => set({ field: e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '') })} /></Field>}
+      {d.check === 'tg_member' && (
+        <>
+          <Field label={t('insp.tg_chat')} hint={t('insp.tg_chat_hint')}>
+            <input className="input font-mono" value={d.tg_chat || ''} placeholder="@my_channel" onChange={e => set({ tg_chat: e.target.value.trim() })} />
+          </Field>
+          <Note tone="warn">{t('insp.tg_member_note')}</Note>
+        </>
+      )}
       {(d.check || 'follows') === 'follows' && <Note>{t('insp.follow_note')}</Note>}
     </div>
   )
@@ -357,7 +377,7 @@ function DelayForm({ d, set }: { d: any; set: (p: any) => void }) {
   )
 }
 
-export default function Inspector({ node, accountId, flow, onChange, onDelete, onClose }: Props) {
+export default function Inspector({ node, accountId, flow, channel = 'ig', onChange, onDelete, onClose }: Props) {
   const { t } = useI18n()
   const meta = NODE_META[node.type]
   const Icon = meta.icon
@@ -373,10 +393,10 @@ export default function Inspector({ node, accountId, flow, onChange, onDelete, o
         <button onClick={onClose} className="rounded-lg p-1.5 text-ink-3 hover:bg-soft"><X className="h-4 w-4" /></button>
       </div>
       <div className="scrollbar-thin flex-1 overflow-y-auto px-5 py-5">
-        {node.type === 'trigger' && <TriggerForm d={d} set={onChange} accountId={accountId} />}
+        {node.type === 'trigger' && <TriggerForm d={d} set={onChange} accountId={accountId} channel={channel} />}
         {node.type === 'message' && <MessageForm d={d} set={onChange} />}
         {node.type === 'question' && <QuestionForm d={d} set={onChange} />}
-        {node.type === 'condition' && <ConditionForm d={d} set={onChange} />}
+        {node.type === 'condition' && <ConditionForm d={d} set={onChange} channel={channel} />}
         {node.type === 'action' && <ActionForm d={d} set={onChange} accountId={accountId} />}
         {node.type === 'delay' && <DelayForm d={d} set={onChange} />}
         {node.type === 'webhook' && <WebhookForm d={d} set={onChange} flow={flow} />}

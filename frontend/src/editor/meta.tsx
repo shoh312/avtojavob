@@ -1,6 +1,6 @@
-import { AtSign, Bell, CircleDot, Clock, GitBranch, HelpCircle, KanbanSquare, MessageCircle, MessageSquareText, PenLine, Send, Tag, Webhook, Zap, type LucideIcon } from 'lucide-react'
+import { AtSign, Bell, Rocket, CircleDot, Clock, GitBranch, HelpCircle, KanbanSquare, MessageCircle, MessageSquareText, PenLine, Send, Tag, Webhook, Zap, type LucideIcon } from 'lucide-react'
 import type { TKey } from '../i18n'
-import type { TriggerKind } from '../api'
+import type { FlowChannel, TriggerKind } from '../api'
 
 export type NodeType = 'trigger' | 'message' | 'question' | 'condition' | 'action' | 'delay' | 'webhook'
 
@@ -39,15 +39,24 @@ export const TRIGGER_META: Record<TriggerKind, { icon: LucideIcon; label: TKey; 
   dm:            { icon: Send,          label: 'trig.dm',            desc: 'trig.dm_d' },
   story_reply:   { icon: CircleDot,     label: 'trig.story_reply',   desc: 'trig.story_reply_d' },
   story_mention: { icon: AtSign,        label: 'trig.story_mention', desc: 'trig.story_mention_d' },
+  tg_start:      { icon: Rocket,        label: 'trig.tg_start',      desc: 'trig.tg_start_d' },
+}
+
+/** Qaysi kanalda qaysi trigger va shart ishlaydi (backend flows.validate_graph bilan bir xil). */
+export const TRIGGER_CHANNELS: Record<TriggerKind, FlowChannel[]> = {
+  comment: ['ig'], dm: ['ig', 'tg', 'all'], story_reply: ['ig'], story_mention: ['ig'], tg_start: ['tg'],
+}
+export const CHECKS: Record<FlowChannel, string[]> = {
+  ig: ['follows', 'has_tag', 'has_field'], tg: ['tg_member', 'has_tag', 'has_field'], all: ['has_tag', 'has_field'],
 }
 
 export const uid = () => Math.random().toString(36).slice(2, 10)
 
-export function defaultData(type: NodeType): Record<string, any> {
+export function defaultData(type: NodeType, channel: FlowChannel = 'ig'): Record<string, any> {
   switch (type) {
     case 'message': return { text: '', buttons: [] }
     case 'question': return { text: '', field: 'phone', custom_key: '', validate: 'phone', error_text: '' }
-    case 'condition': return { check: 'follows', tag: '', field: '' }
+    case 'condition': return { check: CHECKS[channel][0], tag: '', field: '', tg_chat: '' }
     case 'action': return { op: 'add_tag', tag: '', field: '', value: '' }
     case 'delay': return { amount: 10, unit: 'minutes' }
     case 'webhook': return { url: '', extra: [] }

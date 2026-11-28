@@ -9,6 +9,7 @@ import { api, type FlowFull, type ValidationError } from '../api'
 import { useI18n, type TKey } from '../i18n'
 import { Spinner, Toggle, useToast } from '../components/ui'
 import Inspector from './Inspector'
+import { ChannelChip } from '../components/Phone'
 import Simulator from './Simulator'
 import { defaultData, PALETTE, PALETTE_GROUPS, uid, type NodeType, type PaletteItem } from './meta'
 import { EditorCtx, edgeTypes, nodeTypes } from './nodes'
@@ -177,7 +178,7 @@ function Editor({ flow }: { flow: FlowFull }) {
       pos = { x: pos.x + (Math.random() * 40 - 20), y: pos.y + (Math.random() * 40 - 20) }
     }
     const id = uid()
-    setNodes(ns => [...ns.map(n => ({ ...n, selected: false })), { id, type, position: pos!, data: { ...defaultData(type), ...(preset || {}) }, selected: true }])
+    setNodes(ns => [...ns.map(n => ({ ...n, selected: false })), { id, type, position: pos!, data: { ...defaultData(type, flow.channel), ...(preset || {}) }, selected: true }])
     if (from) setEdges(es => [
       ...es.filter(e => !(e.source === from.source && (e.sourceHandle || 'out') === (from.handle || 'out'))),
       { id: uid(), source: from.source, target: id, sourceHandle: from.handle || 'out', type: 'deletable' },
@@ -265,6 +266,7 @@ function Editor({ flow }: { flow: FlowFull }) {
           <Link to="/app/flows" className="shrink-0 rounded-lg p-2 text-ink-3 hover:bg-soft hover:text-ink"><ArrowLeft className="h-5 w-5" /></Link>
           <input value={name} onChange={e => setName(e.target.value)} placeholder={t('ed.name_ph')}
             className="min-w-0 max-w-[340px] flex-1 rounded-lg bg-transparent px-2 py-1.5 text-[15px] font-semibold outline-none hover:bg-soft focus:bg-soft" />
+          <ChannelChip channel={flow.channel} />
           <span className="hidden items-center gap-1.5 text-[12.5px] text-ink-3 sm:flex">
             {save === 'saving' ? <><Loader2 className="h-3.5 w-3.5 animate-spin" />{t('common.saving')}</>
               : save === 'dirty' ? <><span className="h-1.5 w-1.5 rounded-full bg-amber-400" />{t('ed.unsaved')}</>
@@ -401,7 +403,7 @@ function Editor({ flow }: { flow: FlowFull }) {
             <aside className="absolute inset-y-14 right-0 z-30 w-full border-l border-line bg-white shadow-pop sm:w-[360px] lg:static lg:inset-auto lg:shadow-none">
               <Inspector key={selected.id}
                 node={{ id: selected.id, type: selected.type as NodeType, data: selected.data as Record<string, any> }}
-                accountId={flow.account_id} flow={{ id: flow.id, name }}
+                accountId={flow.account_id} flow={{ id: flow.id, name }} channel={flow.channel}
                 onChange={patch => updateData(selected.id, patch)}
                 onDelete={() => deleteNode(selected.id)}
                 onClose={() => { setSelectedId(null); setNodes(ns => ns.map(n => ({ ...n, selected: false }))) }} />

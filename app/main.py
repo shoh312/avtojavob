@@ -36,8 +36,8 @@ from .engine import refresh_avatars as engine_refresh_avatars
 from .engine import broadcast_window
 from .engine import (broadcast_audience, log_event, process_payload, record_message, refresh_expiring_tokens,
                      resubscribe_all, run_broadcast, run_due_jobs, run_due_reminders)
-from .flows import (blank_graph, build_template, generate_system, list_templates, normalize_generated, trigger_of,
-                    validate_graph)
+from .flows import (CHANNELS as FLOW_CHANNELS, IG_ONLY_TRIGGERS, TEMPLATE_CHANNEL, blank_graph, build_template,
+                    generate_system, list_templates, normalize_generated, trigger_of, validate_graph)
 from .models import (LANGS, SEND_KINDS, ApiToken, Broadcast, Contact, EventLog, Flow, IGAccount, Message, NodeStat, Note,
                      AiUsage, ContentDraft, PlanGrant, Product, TeamTg, User, utcnow)
 from .plans import (PLANS, account_owner_active, TRIAL_DAYS, accounts_limit, content_limit, get_setting, is_active, plan_json, plans_public,
@@ -234,6 +234,7 @@ def flow_summary(f: Flow) -> dict:
     trig = trigger_of(f.graph) or {}
     d = trig.get("data") or {}
     return {"id": f.id, "account_id": f.account_id, "name": f.name, "active": f.active, "runs": f.runs,
+            "channel": f.channel or "ig",
             "trigger": {"kind": d.get("kind"), "keywords": d.get("keywords") or "", "match": d.get("match"),
                         "media_caption": d.get("media_caption") or ""},
             "nodes": len(f.graph["nodes"]), "updated_at": iso(f.updated_at), "created_at": iso(f.created_at)}
@@ -668,15 +669,21 @@ def _sync_trigger(flow: Flow) -> None:
 @app.post("/api/flows")
 def flow_create(body: dict = Body(...), user: User = Depends(current_user), db: Session = Depends(get_db)):
     acc = owned_account(db, user, int(body.get("account_id") or 0))
+    channel = str(body.get("channel") or "ig")
+    if channel not in FLOW_CHANNELS:
+        err("bad_channel")
     template = body.get("template")
     if template:
         try:
             name, graph = build_template(str(template), user.lang)
         except KeyError:
             err("template_not_found")
+        tch = TEMPLATE_CHANNEL.get(str(template), "ig")
+        if tch != "all" and channel != tch:
+            channel = tch  # shablon boshqa kanal uchun — shablon kanali ustun
     else:
-        name, graph = "", blank_graph()
-    flow = Flow(account_id=acc.id, name=(str(body.get("name") or "").strip() or name or "Flow")[:120])
+        name, graph = "", blank_graph(channel)
+    flow = Flow(account_id=acc.id, name=(str(body.get("name") or "").strip() or name or "Flow")[:120], channel=channel)
     flow.graph = graph
     _sync_trigger(flow)
     db.add(flow)
@@ -687,7 +694,7 @@ def flow_create(body: dict = Body(...), user: User = Depends(current_user), db: 
 @app.get("/api/flows/{flow_id}")
 def flow_get(flow_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
     flow = owned_flow(db, user, flow_id)
-    return {**flow_summary(flow), "graph": flow.graph, "errors": validate_graph(flow.graph)}
+    return {**flow_summary(flow), "graph": flow.graph, "errors": validate_graph(flow.graph, flow.channel or "ig")}
 
 
 @app.put("/api/flows/{flow_id}")
@@ -710,7 +717,11 @@ def flow_save(flow_id: int, body: dict = Body(...), user: User = Depends(current
                        "sourceHandle": e.get("sourceHandle") or "out"} for e in graph.get("edges") or []],
         }
         _sync_trigger(flow)
-    errors = validate_graph(flow.graph)
+    if "channel" in body:
+        if body["channel"] not in FLOW_CHANNELS:
+            err("bad_channel")
+        flow.channel = body["channel"]
+    errors = validate_graph(flow.graph, flow.channel or "ig")
     if "active" in body:
         flow.active = bool(body["active"])
     if errors and flow.active:
@@ -724,7 +735,7 @@ def flow_save(flow_id: int, body: dict = Body(...), user: User = Depends(current
 def flow_duplicate(flow_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
     src = owned_flow(db, user, flow_id)
     copy = Flow(account_id=src.account_id, name=f"{src.name} (2)"[:120], graph_json=src.graph_json,
-                trigger_kind=src.trigger_kind, active=False)
+                trigger_kind=src.trigger_kind, active=False, channel=src.channel or "ig")
     db.add(copy)
     db.commit()
     return flow_summary(copy)
@@ -1759,7 +1770,7 @@ def _broadcast_replies(db: Session, b: Broadcast) -> int:
 def _broadcast_json(b: Broadcast, db: Session | None = None) -> dict:
     replies = _broadcast_replies(db, b) if db is not None and b.sent else 0
     return {"id": b.id, "text": b.text, "tag": b.tag, "stage": b.stage or "", "status": b.status, "total": b.total,
-            "sent": b.sent, "failed": b.failed, "replies": replies,
+            "sent": b.sent, "failed": b.failed, "replies": replies, "channel": b.channel or "ig",
             "reply_rate": round(replies * 100 / b.sent) if b.sent else 0,
             "buttons": json.loads(b.buttons_json or "[]"),
             "created_at": iso(b.created_at), "finished_at": iso(b.finished_at)}
@@ -1779,10 +1790,11 @@ def broadcasts_list(account_id: int, user: User = Depends(current_user), db: Ses
 
 
 @app.get("/api/broadcasts/audience")
-def broadcasts_audience(account_id: int, tag: str = "", stage: str = "", user: User = Depends(current_user),
-                        db: Session = Depends(get_db)):
+def broadcasts_audience(account_id: int, tag: str = "", stage: str = "", channel: str = "ig",
+                        user: User = Depends(current_user), db: Session = Depends(get_db)):
     acc = owned_account(db, user, account_id)
-    window = broadcast_window(db, acc.id)
+    channel = "tg" if channel == "tg" else "ig"
+    window = broadcast_window(db, acc.id, channel)
     tag, stage = tag.strip(), stage.strip()
     tags: Counter = Counter()
     stages: Counter = Counter()
@@ -1791,9 +1803,10 @@ def broadcasts_audience(account_id: int, tag: str = "", stage: str = "", user: U
     for c in window:
         tags.update(set(c.tags))
         stages[c.stage or ""] += 1
-        if c.last_inbound_at and c.last_inbound_at < closing:
+        if channel == "ig" and c.last_inbound_at and c.last_inbound_at < closing:
             soon += 1
-    return {"eligible": len(broadcast_audience(db, acc.id, tag, stage)), "window": len(window), "closing_soon": soon,
+    return {"eligible": len(broadcast_audience(db, acc.id, tag, stage, channel)), "window": len(window),
+            "closing_soon": soon, "channel": channel, "tg_connected": bool(acc.tgc_bot_token_enc),
             "total": db.scalar(select(func.count(Contact.id)).where(Contact.account_id == acc.id)) or 0,
             "tags": [{"tag": k, "n": n} for k, n in tags.most_common(30) if k],
             "stages": [{**s, "n": stages.get(s["id"], 0)} for s in crm.get_stages(acc)]}
@@ -1821,10 +1834,11 @@ def broadcasts_create(body: dict = Body(...), user: User = Depends(current_user)
         err("broadcast_running")
     tag = str(body.get("tag") or "").strip()[:40]
     stage = str(body.get("stage") or "").strip()[:40]
-    audience = broadcast_audience(db, acc.id, tag, stage)
+    channel = "tg" if body.get("channel") == "tg" else "ig"
+    audience = broadcast_audience(db, acc.id, tag, stage, channel)
     if not audience:
         err("no_audience")
-    b = Broadcast(account_id=acc.id, text=text, tag=tag, stage=stage, total=len(audience),
+    b = Broadcast(account_id=acc.id, text=text, tag=tag, stage=stage, total=len(audience), channel=channel,
                   buttons_json=json.dumps(buttons, ensure_ascii=False))
     db.add(b)
     db.commit()
@@ -2118,6 +2132,12 @@ def flow_generate(body: dict = Body(...), user: User = Depends(current_user), db
     idea = str(body.get("prompt") or "").strip()[:2000]
     if len(idea) < 5:
         err("empty")
+    channel = str(body.get("channel") or "ig")
+    if channel not in FLOW_CHANNELS:
+        err("bad_channel")
+    if channel != "ig":
+        idea += ("\n\n[This flow is for a Telegram bot" + (" and Instagram Direct" if channel == "all" else "") +
+                 ": use only the \"dm\" trigger (no comment/story triggers) and no \"follows\" condition.]")
     if not services.ai_available(db):
         err("ai_unavailable")
     stages = crm.get_stages(acc)
@@ -2134,12 +2154,16 @@ def flow_generate(body: dict = Body(...), user: User = Depends(current_user), db
         name, graph = normalize_generated(json.loads(raw[start:end]), {s["id"] for s in stages})
     except (ValueError, TypeError):
         return JSONResponse({"error": "ai_failed", "detail": "bad json"}, status_code=400)
-    flow = Flow(account_id=acc.id, name=name, active=False)
+    if channel != "ig":
+        for n in graph["nodes"]:
+            if n["type"] == "trigger" and n["data"].get("kind") in IG_ONLY_TRIGGERS:
+                n["data"].update(kind="dm", match=n["data"].get("match") or "contains")
+    flow = Flow(account_id=acc.id, name=name, active=False, channel=channel)
     flow.graph = graph
     flow.trigger_kind = graph["nodes"][0]["data"].get("kind", "")
     db.add(flow)
     db.commit()
-    return {**flow_summary(flow), "errors": validate_graph(graph)}
+    return {**flow_summary(flow), "errors": validate_graph(graph, channel)}
 
 
 # ---------------------------------------------------------------- AI kontent yordamchi

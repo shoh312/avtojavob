@@ -5,12 +5,15 @@ Graf formati (React Flow bilan bir xil):
    "edges": [{"id", "source", "sourceHandle", "target"}]}
 
 Blok turlari va chiqishlari (sourceHandle):
-  trigger    data: kind(comment|dm|story_reply|story_mention), keywords, match(contains|exact|any),
+  trigger    data: kind(comment|dm|story_reply|story_mention|tg_start), keywords, match(contains|exact|any),
                    media_id, media_caption, comment_replies                      -> "out"
   message    data: text, buttons[{id, title, kind(url|flow), url}]              -> "out", "btn:<id>"
   question   data: text, field(phone|email|name|custom), custom_key,
                    validate(any|phone|email|number), error_text                   -> "out"
-  condition  data: check(follows|has_tag|has_field), tag, field                  -> "yes", "no"
+  condition  data: check(follows|tg_member|has_tag|has_field), tag, field, tg_chat -> "yes", "no"
+
+Ssenariy kanali (Flow.channel): ig | tg | all. Instagram'ga xos triggerlar (izoh, story) va "follows" sharti
+faqat ig'da; Telegram /start triggeri va "tg_member" (kanalga obuna) sharti faqat tg'da.
   action     data: op(add_tag|remove_tag|set_field|notify|webhook), tag, field, value, text, url -> "out"
   delay      data: amount, unit(minutes|hours)                                    -> "out"
 """
@@ -19,7 +22,23 @@ import re
 import uuid
 
 NODE_TYPES = {"trigger", "message", "question", "condition", "action", "delay", "webhook"}
-TRIGGER_KINDS = {"comment", "dm", "story_reply", "story_mention"}
+TRIGGER_KINDS = {"comment", "dm", "story_reply", "story_mention", "tg_start"}
+CHANNELS = ("ig", "tg", "all")
+IG_ONLY_TRIGGERS = {"comment", "story_reply", "story_mention"}
+CONDITION_CHECKS = ("follows", "tg_member", "has_tag", "has_field")
+TG_CHAT = re.compile(r"^(@[A-Za-z][A-Za-z0-9_]{3,31}|-100\d{5,20})$")
+
+
+def norm_tg_chat(value: str) -> str:
+    """t.me/kanal, @kanal yoki kanal -> @kanal (yopiq kanal uchun -100... id qoladi)."""
+    v = str(value or "").strip()
+    for p in ("https://", "http://", "t.me/", "telegram.me/"):
+        if v.lower().startswith(p):
+            v = v[len(p):]
+    v = v.split("?")[0].strip("/")
+    if v and not v.startswith(("@", "-")):
+        v = "@" + v
+    return v
 MATCH_MODES = {"contains", "exact", "any"}
 FIELD_KEY = re.compile(r"^[a-z][a-z0-9_]{0,29}$")
 WEBHOOK_KEY = re.compile(r"^[A-Za-z_][A-Za-z0-9_.-]{0,39}$")
@@ -33,7 +52,7 @@ def field_key(data: dict) -> str:
     return (data.get("custom_key") or "").strip().lower()
 
 
-def validate_graph(graph: dict) -> list[dict]:
+def validate_graph(graph: dict, channel: str = "ig") -> list[dict]:
     """Xatolar ro'yxati: [{"node": id|None, "code": "..."}]. Kodlar frontendda tarjima qilinadi."""
     errors: list[dict] = []
     nodes = graph.get("nodes") or []
@@ -61,6 +80,8 @@ def validate_graph(graph: dict) -> list[dict]:
             kind = d.get("kind")
             if kind not in TRIGGER_KINDS:
                 err("trigger_kind")
+            elif (kind in IG_ONLY_TRIGGERS and channel != "ig") or (kind == "tg_start" and channel != "tg"):
+                err("trigger_channel")
             match = d.get("match") or "contains"
             if match not in MATCH_MODES:
                 err("trigger_match")
@@ -91,8 +112,12 @@ def validate_graph(graph: dict) -> list[dict]:
                 err("question_field")
         elif ntype == "condition":
             check = d.get("check")
-            if check not in ("follows", "has_tag", "has_field"):
+            if check not in CONDITION_CHECKS:
                 err("condition_check")
+            elif (check == "follows" and channel != "ig") or (check == "tg_member" and channel != "tg"):
+                err("condition_channel")
+            elif check == "tg_member" and not TG_CHAT.match(norm_tg_chat(d.get("tg_chat") or "")):
+                err("condition_tg_chat")
             elif check == "has_tag" and not (d.get("tag") or "").strip():
                 err("condition_tag")
             elif check == "has_field" and not FIELD_KEY.match((d.get("field") or "").strip().lower()):
@@ -214,6 +239,35 @@ T = {
                    "uz": "Javobingiz uchun rahmat! 🔥 Siz uchun maxsus taklif:",
                    "en": "Thanks for the reply! 🔥 A special offer for you:"},
     "offer": {"tj": "Пешниҳод", "ru": "Предложение", "uz": "Taklif", "en": "Offer"},
+
+    "tg_welcome_name": {"tj": "Telegram: хуш омадед + меню", "ru": "Telegram: приветствие + меню",
+                        "uz": "Telegram: salomlashuv + menyu", "en": "Telegram: welcome + menu"},
+    "tg_welcome_desc": {"tj": "Вақте ботро оғоз мекунанд — салом ва тугмаҳо: нарх, фармоиш, тамос",
+                        "ru": "При запуске бота — приветствие и кнопки: цены, заказ, контакты",
+                        "uz": "Botni ishga tushirganda — salom va tugmalar: narx, buyurtma, aloqa",
+                        "en": "When the bot is started — greeting and buttons: prices, order, contacts"},
+    "tg_welcome_text": {"tj": "Ассалому алейкум! 👋 Хуш омадед. Чӣ лозим аст?", "ru": "Здравствуйте! 👋 Добро пожаловать. Что вас интересует?",
+                        "uz": "Assalomu alaykum! 👋 Xush kelibsiz. Sizni nima qiziqtiradi?", "en": "Hello! 👋 Welcome. What are you interested in?"},
+    "tg_menu_price": {"tj": "💰 Нархҳо", "ru": "💰 Цены", "uz": "💰 Narxlar", "en": "💰 Prices"},
+    "tg_menu_order": {"tj": "🛒 Фармоиш", "ru": "🛒 Заказать", "uz": "🛒 Buyurtma", "en": "🛒 Order"},
+    "tg_menu_contact": {"tj": "📍 Тамос", "ru": "📍 Контакты", "uz": "📍 Aloqa", "en": "📍 Contacts"},
+    "tg_contact_text": {"tj": "📍 Суроға: ...\n📞 Телефон: ...\n🕘 Соати корӣ: 9:00–18:00",
+                        "ru": "📍 Адрес: ...\n📞 Телефон: ...\n🕘 Время работы: 9:00–18:00",
+                        "uz": "📍 Manzil: ...\n📞 Telefon: ...\n🕘 Ish vaqti: 9:00–18:00",
+                        "en": "📍 Address: ...\n📞 Phone: ...\n🕘 Hours: 9:00–18:00"},
+    "tg_sub_name": {"tj": "Telegram: тӯҳфа барои обуначиён", "ru": "Telegram: подарок за подписку на канал",
+                    "uz": "Telegram: kanalga obuna uchun sovg'a", "en": "Telegram: gift for channel subscribers"},
+    "tg_sub_desc": {"tj": "Тафтиш мекунад, ки мизоҷ ба канали Telegram обуна аст", "ru": "Проверяет подписку клиента на ваш Telegram-канал",
+                    "uz": "Mijoz Telegram kanalingizga obuna bo'lganini tekshiradi", "en": "Checks that the customer follows your Telegram channel"},
+    "tg_sub_text": {"tj": "🎁 Тӯҳфа барои обуначиёни канали мо! Обуна шавед ва «Обуна шудам»-ро пахш кунед.",
+                    "ru": "🎁 Подарок для подписчиков нашего канала! Подпишитесь и нажмите «Я подписался».",
+                    "uz": "🎁 Kanalimiz obunachilari uchun sovg'a! Obuna bo'ling va «Obuna bo'ldim» tugmasini bosing.",
+                    "en": "🎁 A gift for our channel subscribers! Subscribe and tap «I subscribed»."},
+    "tg_sub_btn": {"tj": "📢 Обуна шудан", "ru": "📢 Подписаться", "uz": "📢 Obuna bo'lish", "en": "📢 Subscribe"},
+    "tg_sub_no": {"tj": "Шумо ҳоло обуна нашудаед 🙂 Обуна шавед ва боз пахш кунед.",
+                  "ru": "Вы ещё не подписаны 🙂 Подпишитесь на канал и нажмите ещё раз.",
+                  "uz": "Siz hali obuna bo'lmagansiz 🙂 Kanalga obuna bo'ling va yana bosing.",
+                  "en": "You're not subscribed yet 🙂 Subscribe to the channel and tap again."},
 }
 
 
@@ -233,8 +287,9 @@ def _btn(title: str, kind: str = "flow", url: str = "") -> dict:
     return {"id": _id(), "title": title, "kind": kind, "url": url}
 
 
-def blank_graph() -> dict:
-    trig = _node("trigger", 0, 0, {"kind": "comment", "keywords": "", "match": "contains",
+def blank_graph(channel: str = "ig") -> dict:
+    kind = {"ig": "comment", "tg": "tg_start"}.get(channel, "dm")
+    trig = _node("trigger", 0, 0, {"kind": kind, "keywords": "", "match": "any" if kind == "tg_start" else "contains",
                                    "media_id": None, "media_caption": "", "comment_replies": ""})
     return {"nodes": [trig], "edges": []}
 
@@ -279,16 +334,47 @@ def build_template(key: str, lang: str) -> tuple[str, dict]:
             _btn(t("offer"), "url", "https://example.com")]})
         return t("story_name"), {"nodes": [trig, msg], "edges": [_edge(trig, msg)]}
 
+    if key == "tg_welcome":
+        trig = _node("trigger", 0, 0, {"kind": "tg_start", "keywords": "", "match": "any",
+                                       "media_id": None, "media_caption": "", "comment_replies": ""})
+        b1, b2, b3 = _btn(t("tg_menu_price")), _btn(t("tg_menu_order")), _btn(t("tg_menu_contact"))
+        msg = _node("message", 380, 0, {"text": t("tg_welcome_text"), "buttons": [b1, b2, b3]})
+        price = _node("message", 760, -160, {"text": t("price_text"), "buttons": []})
+        q = _node("question", 760, 40, {"text": t("lead_q"), "field": "phone", "custom_key": "",
+                                        "validate": "phone", "error_text": t("lead_err")})
+        ok = _node("message", 1140, 40, {"text": t("lead_ok"), "buttons": []})
+        contact = _node("message", 760, 240, {"text": t("tg_contact_text"), "buttons": []})
+        return t("tg_welcome_name"), {"nodes": [trig, msg, price, q, ok, contact], "edges": [
+            _edge(trig, msg), _edge(msg, price, f"btn:{b1['id']}"), _edge(msg, q, f"btn:{b2['id']}"),
+            _edge(q, ok), _edge(msg, contact, f"btn:{b3['id']}")]}
+
+    if key == "tg_sub":
+        trig = _node("trigger", 0, 60, {"kind": "tg_start", "keywords": "", "match": "any",
+                                        "media_id": None, "media_caption": "", "comment_replies": ""})
+        sub_btn = _btn(t("tg_sub_btn"), "url", "https://t.me/your_channel")
+        check = _btn(t("followed"))
+        msg = _node("message", 380, 40, {"text": t("tg_sub_text"), "buttons": [sub_btn, check]})
+        cond = _node("condition", 760, 40, {"check": "tg_member", "tg_chat": "@your_channel"})
+        ok = _node("message", 1140, -80, {"text": t("gift_ok"), "buttons": [
+            _btn(t("download"), "url", "https://example.com/gift.pdf")]})
+        again = _btn(t("followed"))
+        no = _node("message", 1140, 200, {"text": t("tg_sub_no"), "buttons": [again]})
+        return t("tg_sub_name"), {"nodes": [trig, msg, cond, ok, no], "edges": [
+            _edge(trig, msg), _edge(msg, cond, f"btn:{check['id']}"), _edge(cond, ok, "yes"),
+            _edge(cond, no, "no"), _edge(no, cond, f"btn:{again['id']}")]}
+
     raise KeyError(key)
 
 
-TEMPLATE_KEYS = ("price", "gift", "lead", "story")
+TEMPLATE_KEYS = ("price", "gift", "lead", "story", "tg_welcome", "tg_sub")
+TEMPLATE_CHANNEL = {"price": "ig", "gift": "ig", "lead": "all", "story": "ig", "tg_welcome": "tg", "tg_sub": "tg"}
 
 
 def list_templates(lang: str) -> list[dict]:
-    icons = {"price": "tag", "gift": "gift", "lead": "phone", "story": "circle-dot"}
-    return [{"key": k, "icon": icons[k], "name": _t(f"{k}_name", lang), "description": _t(f"{k}_desc", lang)}
-            for k in TEMPLATE_KEYS]
+    icons = {"price": "tag", "gift": "gift", "lead": "phone", "story": "circle-dot", "tg_welcome": "send",
+             "tg_sub": "gift"}
+    return [{"key": k, "icon": icons[k], "name": _t(f"{k}_name", lang), "description": _t(f"{k}_desc", lang),
+             "channel": TEMPLATE_CHANNEL[k]} for k in TEMPLATE_KEYS]
 
 
 # ---------------------------------------------------------------- AI ssenariy yaratish

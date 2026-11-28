@@ -132,6 +132,8 @@ class Flow(Base):
     graph_json: Mapped[str] = mapped_column(Text, default=EMPTY_GRAPH)
     # Tez qidirish uchun trigger turi grafdan nusxalanadi: comment | dm | story_reply | story_mention
     trigger_kind: Mapped[str] = mapped_column(String(20), default="", index=True)
+    # Kanal: ig — faqat Instagram, tg — faqat Telegram, all — ikkalasi
+    channel: Mapped[str] = mapped_column(String(8), default="ig")
     runs: Mapped[int] = mapped_column(Integer, default=0)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
     updated_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
@@ -351,6 +353,7 @@ class Broadcast(Base):
     buttons_json: Mapped[str] = mapped_column(Text, default="[]")
     tag: Mapped[str] = mapped_column(String(40), default="")
     stage: Mapped[str] = mapped_column(String(40), default="")  # CRM bosqichi bo'yicha filtr
+    channel: Mapped[str] = mapped_column(String(8), default="ig")  # ig | tg
     status: Mapped[str] = mapped_column(String(20), default="running")  # running | done | limited | interrupted
     total: Mapped[int] = mapped_column(Integer, default=0)
     sent: Mapped[int] = mapped_column(Integer, default=0)

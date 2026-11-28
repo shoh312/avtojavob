@@ -228,6 +228,15 @@ def send_ai(db: Session, account: IGAccount, contact: Contact, reply: str, produ
         send_text(db, account, contact, reply, lang, ask_phone=True)
 
 
+def is_member(account: IGAccount, contact: Contact, chat: str) -> bool:
+    """Mijoz Telegram kanal/guruhga obunami (bot o'sha kanalda admin bo'lishi kerak). Xato bo'lsa — TelegramError."""
+    if not account.tgc_bot_token_enc:
+        raise services.TelegramError("telegram_not_connected")
+    m = services.telegram_call(account.tgc_bot_token_enc, "getChatMember", chat_id=chat, user_id=int(tg_chat(contact)))
+    status = (m or {}).get("status")
+    return status in ("creator", "administrator", "member") or (status == "restricted" and bool(m.get("is_member")))
+
+
 # ---------------------------------------------------------------- profil
 
 def profile(account: IGAccount, contact: Contact) -> dict:
@@ -329,6 +338,8 @@ def handle_update(db: Session, account: IGAccount, update: dict) -> None:
         text, att = _text(msg)
         mid = f"{'tgb' if biz else 'tg'}:{chat.get('id')}:{msg.get('message_id')}"
         event = {"sender": {"id": igsid}, "message": {"mid": mid, "text": text, "attachments": att}}
+        if not biz and (text == "/start" or text.startswith("/start ")):
+            event["message"]["tg_start"] = text[6:].strip()
         handle_messaging(db, account, event)
         return
 

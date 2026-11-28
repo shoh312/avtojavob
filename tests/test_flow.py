@@ -121,7 +121,7 @@ def test_auth_and_pages(client):
 
 def test_templates_list(client):
     items = client.get("/api/templates").json()["items"]
-    assert [t["key"] for t in items] == ["price", "gift", "lead", "story"]
+    assert [t["key"] for t in items] == ["price", "gift", "lead", "story", "tg_welcome", "tg_sub"]
     assert items[0]["name"] == "Narx so'raganlar"  # foydalanuvchi tili: uz
 
 
@@ -1988,3 +1988,115 @@ def test_health_module_not_shadowed():
     """/health endpointi health modulini yopib qo'ymasin (fon tekshiruvi ishlashi uchun)."""
     from app import main
     assert hasattr(main.health, "check_dead_tokens") and hasattr(main.health, "check_connections")
+
+
+def test_telegram_flows_and_broadcast_channel(client, monkeypatch):
+    """Ssenariy kanali: Telegram /start triggeri, kanalga obuna sharti, IG ssenariysi Telegram'da ishlamaydi."""
+    from app import services
+    from app.config import settings
+    from app.models import Broadcast
+    _login(client, "a@b.tj", "newpass123")
+    acc = S["acc"]
+    sent, member = [], {"status": "left"}
+
+    def fake_tg(token, method, **p):
+        sent.append((method, p))
+        if method == "getMe":
+            return {"id": 44, "username": "flow_bot", "first_name": "F"}
+        if method == "getChatMember":
+            return dict(member)
+        return {"message_id": len(sent)}
+    monkeypatch.setattr(services, "_tg", fake_tg)
+    monkeypatch.setattr(settings, "APP_URL", "https://insta.test")
+    client.post(f"/api/accounts/{acc}/tg-channel", json={"bot_token": "44:F"}, headers=H)
+    secret = next(p for m, p in sent if m == "setWebhook")["secret_token"]
+    client.put(f"/api/accounts/{acc}/integrations", json={"ai_enabled": False}, headers=H)
+    for f in client.get(f"/api/flows?account_id={acc}").json()["items"]:
+        client.put(f"/api/flows/{f['id']}", json={"active": False}, headers=H)
+
+    def upd(i, text, uid=8001):
+        u = {"id": uid, "is_bot": False, "first_name": "Tg"}
+        client.post(f"/tgc/{acc}", json={"update_id": i, "message": {"message_id": i, "from": u,
+                    "chat": {"id": uid, "type": "private"}, "text": text}},
+                    headers={"X-Telegram-Bot-Api-Secret-Token": secret})
+
+    # bo'sh Telegram ssenariysi: /start triggeri
+    f = client.post("/api/flows", json={"account_id": acc, "channel": "tg"}, headers=H).json()
+    assert f["channel"] == "tg" and f["trigger"]["kind"] == "tg_start"
+    assert client.post("/api/flows", json={"account_id": acc, "channel": "x"}, headers=H).json()["error"] == "bad_channel"
+    # IG'ga xos trigger va shart Telegram ssenariysida — xato
+    full = client.get(f"/api/flows/{f['id']}", headers=H).json()
+    g = full["graph"]
+    g["nodes"][0]["data"]["kind"] = "comment"
+    errs = {e["code"] for e in client.put(f"/api/flows/{f['id']}", json={"graph": g}, headers=H).json()["errors"]}
+    assert "trigger_channel" in errs
+
+    # shablon: kanalga obuna uchun sovg'a
+    tpl = {t["key"]: t for t in client.get("/api/templates").json()["items"]}
+    assert tpl["tg_sub"]["channel"] == "tg" and tpl["price"]["channel"] == "ig"
+    sf = client.post("/api/flows", json={"account_id": acc, "template": "tg_sub", "channel": "tg"}, headers=H).json()
+    g = client.get(f"/api/flows/{sf['id']}", headers=H).json()["graph"]
+    cond = next(n for n in g["nodes"] if n["type"] == "condition")
+    cond["data"]["tg_chat"] = "bad chat!"
+    errs = {e["code"] for e in client.put(f"/api/flows/{sf['id']}", json={"graph": g}, headers=H).json()["errors"]}
+    assert "condition_tg_chat" in errs
+    cond["data"]["tg_chat"] = "https://t.me/my_channel"
+    r = client.put(f"/api/flows/{sf['id']}", json={"graph": g, "active": True}, headers=H).json()
+    assert r["active"] and not r["errors"]
+
+    # /start -> sovg'a ssenariysi; "Obuna bo'ldim" -> getChatMember
+    sent.clear()
+    upd(1, "/start")
+    first = next(p for m, p in sent if m == "sendMessage" and p["chat_id"] == "8001")
+    kb = first["reply_markup"]["inline_keyboard"]
+    assert kb[0][0]["url"].startswith("https://t.me/") and "callback_data" in kb[1][0]
+    check_cb = kb[1][0]["callback_data"]
+
+    def press(i, data):
+        client.post(f"/tgc/{acc}", json={"update_id": i, "callback_query": {
+            "id": f"cb{i}", "from": {"id": 8001, "is_bot": False, "first_name": "Tg"}, "data": data,
+            "message": {"message_id": 1, "chat": {"id": 8001, "type": "private"}}}},
+            headers={"X-Telegram-Bot-Api-Secret-Token": secret})
+    sent.clear()
+    press(2, check_cb)
+    gm = next(p for m, p in sent if m == "getChatMember")
+    assert gm["chat_id"] == "@my_channel" and gm["user_id"] == 8001
+    no_msg = next(p for m, p in sent if m == "sendMessage" and p["chat_id"] == "8001")
+    again_cb = no_msg["reply_markup"]["inline_keyboard"][0][0]["callback_data"]
+    member["status"] = "member"
+    sent.clear()
+    press(3, again_cb)
+    ok_msg = next(p for m, p in sent if m == "sendMessage" and p["chat_id"] == "8001")
+    assert ok_msg["reply_markup"]["inline_keyboard"][0][0]["url"].endswith("gift.pdf")
+
+    # Instagram ssenariysi (dm, kalit so'z) Telegram'da ishlamaydi, "all" — ishlaydi
+    ig_flow = client.post("/api/flows", json={"account_id": acc, "template": "lead", "channel": "ig"}, headers=H).json()
+    assert ig_flow["channel"] == "ig"
+    client.put(f"/api/flows/{sf['id']}", json={"active": False}, headers=H)
+    client.put(f"/api/flows/{ig_flow['id']}", json={"active": True}, headers=H)
+    kw = client.get(f"/api/flows/{ig_flow['id']}", headers=H).json()["graph"]["nodes"][0]["data"]["keywords"].split(",")[0].strip()
+    sent.clear()
+    upd(4, kw, uid=8002)
+    assert not [p for m, p in sent if m == "sendMessage" and p.get("chat_id") == "8002"]
+    client.put(f"/api/flows/{ig_flow['id']}", json={"channel": "all"}, headers=H)
+    sent.clear()
+    upd(5, kw, uid=8002)
+    assert [p for m, p in sent if m == "sendMessage" and p.get("chat_id") == "8002"]
+    client.put(f"/api/flows/{ig_flow['id']}", json={"active": False}, headers=H)
+
+    # rassilka: Telegram auditoriyasi alohida
+    a = client.get(f"/api/broadcasts/audience?account_id={acc}&channel=tg", headers=H).json()
+    assert a["channel"] == "tg" and a["eligible"] >= 2 and a["tg_connected"]
+    ig_a = client.get(f"/api/broadcasts/audience?account_id={acc}&channel=ig", headers=H).json()
+    with SessionLocal() as db:
+        ig_ids = {c.igsid for c in db.query(Contact).filter(Contact.account_id == acc)}
+    assert ig_a["window"] <= len([x for x in ig_ids if not x.startswith(("tg:", "manual:"))])
+    monkeypatch.setattr("app.main.threading.Thread", lambda target, args, daemon: type("T", (), {"start": lambda s: target(*args)})())
+    sent.clear()
+    r = client.post("/api/broadcasts", json={"account_id": acc, "text": "Yangilik!", "channel": "tg"}, headers=H).json()
+    assert r["channel"] == "tg" and r["total"] == a["eligible"]
+    with SessionLocal() as db:
+        b = db.get(Broadcast, r["id"])
+        assert b.sent + b.failed == a["eligible"] and b.sent >= 2  # Business kontakti: ulanish yo'q — xato
+    assert all(str(p.get("chat_id", "")).isdigit() for m, p in sent if m == "sendMessage")
+    client.delete(f"/api/accounts/{acc}/tg-channel", headers=H)
