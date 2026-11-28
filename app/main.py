@@ -3013,7 +3013,7 @@ def mcp_send(db: Session, user: User, contact_id: int, text: str):
 
 
 @app.get("/health")
-def health(db: Session = Depends(get_db)):
+def health_check(db: Session = Depends(get_db)):
     db.execute(select(1))
     return {"ok": True}
 

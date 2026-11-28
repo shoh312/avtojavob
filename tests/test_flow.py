@@ -1982,3 +1982,9 @@ def test_telegram_channel(client, monkeypatch):
     client.put(f"/api/accounts/{acc}/integrations", json={"ai_enabled": False}, headers=H)
     r = client.delete(f"/api/accounts/{acc}/tg-channel", headers=H).json()
     assert not r["tg_channel"]["connected"] and sent[-1][0] == "deleteWebhook"
+
+
+def test_health_module_not_shadowed():
+    """/health endpointi health modulini yopib qo'ymasin (fon tekshiruvi ishlashi uchun)."""
+    from app import main
+    assert hasattr(main.health, "check_dead_tokens") and hasattr(main.health, "check_connections")
