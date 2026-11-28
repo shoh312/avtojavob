@@ -18,13 +18,23 @@ export async function uploadImage(file: File): Promise<{ image: string; image_ur
   return data
 }
 
+/** Rasm to'liq ko'rinadi (qirqilmaydi), blok o'lchami esa bir xil qoladi: bo'sh joyni xira fon to'ldiradi. */
+function FitImage({ src, className = '' }: { src: string; className?: string }) {
+  return (
+    <span className={`absolute inset-0 block overflow-hidden ${className}`}>
+      <img src={src} alt="" aria-hidden className="absolute inset-0 h-full w-full scale-110 object-cover opacity-60 blur-xl" />
+      <img src={src} alt="" className="relative h-full w-full object-contain" />
+    </span>
+  )
+}
+
 /** Instagram'dagi mahsulot kartochkasining ko'rinishi */
 export function ProductCard({ p, compact }: { p: Pick<Product, 'name' | 'price' | 'description' | 'image_url' | 'url'>; compact?: boolean }) {
   const { t } = useI18n()
   return (
     <div className={`overflow-hidden rounded-2xl border border-line bg-white ${compact ? 'w-[210px] shrink-0' : ''}`}>
-      <div className="aspect-[1.91/1] bg-soft">
-        {p.image_url ? <img src={p.image_url} alt="" className="h-full w-full object-cover" />
+      <div className="relative aspect-[1.91/1] bg-soft">
+        {p.image_url ? <FitImage src={p.image_url} />
           : <div className="grid h-full place-items-center text-ink-4"><Package className="h-8 w-8" /></div>}
       </div>
       <div className="px-3 py-2.5">
@@ -142,7 +152,7 @@ function ProductModal({ product, accountId, onClose, onSaved }: { product: Produ
         <div className="space-y-4">
           <div onDragOver={e => e.preventDefault()} onDrop={onDrop} onClick={() => input.current?.click()}
             className="relative grid aspect-[1.91/1] cursor-pointer place-items-center overflow-hidden rounded-2xl border-2 border-dashed border-line bg-soft hover:border-brand-300">
-            {f.image_url ? <img src={f.image_url} alt="" className="absolute inset-0 h-full w-full object-cover" />
+            {f.image_url ? <FitImage src={f.image_url} />
               : <div className="text-center text-[13px] text-ink-3"><ImagePlus className="mx-auto mb-2 h-7 w-7" />{t('prod.photo_hint')}</div>}
             {uploading && <div className="absolute inset-0 grid place-items-center bg-white/70"><Loader2 className="h-6 w-6 animate-spin text-brand-600" /></div>}
             <input ref={input} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" onChange={e => upload(e.target.files?.[0])} />
@@ -318,7 +328,7 @@ export default function Products() {
                 <div key={p.id} draggable={canDrag} onDragStart={() => setDrag(p.id)} onDragOver={e => { e.preventDefault(); onDragOver(p.id) }} onDragEnd={onDragEnd}
                   className={`group relative flex flex-col overflow-hidden rounded-3xl border bg-white transition hover:-translate-y-0.5 hover:shadow-card ${drag === p.id ? 'opacity-40' : ''} ${p.active ? 'border-line' : 'border-dashed border-line'} ${canDrag ? 'cursor-grab active:cursor-grabbing' : ''}`}>
                   <button onClick={() => setEdit(p)} className="relative block aspect-[1.91/1] w-full overflow-hidden bg-soft">
-                    {p.image_url ? <img src={p.image_url} alt="" className={`h-full w-full object-cover transition duration-500 group-hover:scale-105 ${p.active ? '' : 'grayscale'}`} />
+                    {p.image_url ? <FitImage src={p.image_url} className={`transition duration-500 group-hover:scale-105 ${p.active ? '' : 'grayscale'}`} />
                       : <div className="grid h-full place-items-center text-ink-4"><Package className="h-8 w-8" /></div>}
                     {p.price && <span className="absolute bottom-2 left-2 rounded-lg bg-white/95 px-2 py-1 text-[13px] font-extrabold text-ink shadow-card backdrop-blur">{p.price}</span>}
                     {!p.active && <span className="absolute left-2 top-2 rounded-lg bg-ink/80 px-2 py-0.5 text-[11px] font-semibold text-white"><EyeOff className="mr-1 inline h-3 w-3" />{t('prod2.hidden')}</span>}
@@ -347,8 +357,8 @@ export default function Products() {
                 <div key={p.id} draggable={canDrag} onDragStart={() => setDrag(p.id)} onDragOver={e => { e.preventDefault(); onDragOver(p.id) }} onDragEnd={onDragEnd}
                   className={`group flex items-center gap-3 px-4 py-3 transition hover:bg-soft/60 ${drag === p.id ? 'opacity-40' : ''}`}>
                   {canDrag && <GripVertical className="h-4 w-4 shrink-0 cursor-grab text-ink-4" />}
-                  <button onClick={() => setEdit(p)} className="h-12 w-[92px] shrink-0 overflow-hidden rounded-xl bg-soft">
-                    {p.image_url ? <img src={p.image_url} alt="" className={`h-full w-full object-cover ${p.active ? '' : 'grayscale'}`} /> : <div className="grid h-full place-items-center text-ink-4"><Package className="h-5 w-5" /></div>}
+                  <button onClick={() => setEdit(p)} className="relative h-12 w-[92px] shrink-0 overflow-hidden rounded-xl bg-soft">
+                    {p.image_url ? <FitImage src={p.image_url} className={p.active ? '' : 'grayscale'} /> : <div className="grid h-full place-items-center text-ink-4"><Package className="h-5 w-5" /></div>}
                   </button>
                   <button onClick={() => setEdit(p)} className="min-w-0 flex-1 text-left">
                     <div className="truncate text-[14px] font-bold">{p.name}</div>
