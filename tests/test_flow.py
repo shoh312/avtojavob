@@ -2203,8 +2203,15 @@ def test_cargo_module(client, monkeypatch):
     client.post("/api/cargo/status", json={"account_id": acc, "batch": "45", "status": "arrived"}, headers=H)
     assert not [m for m, _ in sent if m == "sendMessage"]  # o'zgarmadi — qayta xabar yo'q
 
-    items = client.get(f"/api/cargo/parcels?account_id={acc}&q=ds-1001", headers=H).json()
+    items = client.get(f"/api/cargo/parcels?account_id={acc}&q=ds1001", headers=H).json()
     assert items["total"] == 2 and items["items"][0]["contact"]["name"] == "Karim" and items["items"][0]["notified"]
+    assert items["client"]["code"] == "DS-1001" and items["client"]["stats"]["arrived"] == 2 and items["client"]["weights"]["arrived"] == 4.1
+    part = client.get(f"/api/cargo/parcels?account_id={acc}&q=YT12&offset=0&limit=1", headers=H).json()
+    assert part["total"] == 1 and part["client"] is None
+    # mijozga hammasini berish (faqat kelganlari)
+    r = client.post("/api/cargo/status", json={"account_id": acc, "client_code": "DS-1001", "from_status": "arrived",
+                                               "status": "delivered"}, headers=H).json()
+    assert r["changed"] == 2 and r["stats"]["delivered"] == 2
     pid = items["items"][0]["id"]
     assert client.delete(f"/api/cargo/parcels/{pid}", headers=H).json()["ok"]
     assert client.get(f"/api/cargo/parcels?account_id={acc}", headers=H).json()["total"] == 2

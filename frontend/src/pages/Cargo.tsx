@@ -1,31 +1,31 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { ArrowRight, BellRing, Boxes, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Copy, Factory, FileSpreadsheet, Instagram, MapPin, Package, Plus, Search, Send, Settings2, Trash2, Truck, Upload, X } from 'lucide-react'
+import { Link, useNavigate } from 'react-router-dom'
+import { ArrowRight, BellRing, Boxes, CheckCircle2, ChevronDown, Copy, Factory, FileSpreadsheet, Instagram, MapPin, Package, Plus, Search, Send, Settings2, Trash2, Truck, Upload, X } from 'lucide-react'
 import { api, ApiError } from '../api'
 import { useAuth } from '../auth'
 import { useI18n, useTimeAgo, type TKey } from '../i18n'
 import { Button, Modal, Spinner, Toggle, useToast } from '../components/ui'
 import { Onboarding } from './Home'
 
-type Status = 'china' | 'transit' | 'arrived' | 'delivered'
+export type Status = 'china' | 'transit' | 'arrived' | 'delivered'
 type Tariff = { id?: string; name: string; per_kg: number | string; min_kg: number | string; days: string }
 type CargoSettings = { enabled: boolean; prefix: string; address: string; city: string; currency: string; tariffs: Tariff[] }
 type Batch = { batch: string; count: number; weight: number; status: Status; statuses: Record<string, number>; updated_at: string | null }
 type Overview = { settings: CargoSettings; statuses: Status[]; stats: Record<Status, number>; weights?: Record<Status, number>; batches: Batch[] }
-type Parcel = { id: number; track: string; code: string; weight: number | null; batch: string; status: Status; status_at: string | null
+export type Parcel = { id: number; track: string; code: string; weight: number | null; batch: string; status: Status; status_at: string | null
   notified: boolean; contact: { id: number; name: string; channel: string } | null }
 type Preview = { columns: string[]; preview: string[][]; rows: number; guess: { track?: number; code?: number; weight?: number } }
 
-const STATUSES: Status[] = ['china', 'transit', 'arrived', 'delivered']
-const META: Record<Status, { icon: typeof Truck; tone: string; bar: string }> = {
+export const STATUSES: Status[] = ['china', 'transit', 'arrived', 'delivered']
+export const META: Record<Status, { icon: typeof Truck; tone: string; bar: string }> = {
   china: { icon: Factory, tone: 'bg-amber-50 text-amber-700', bar: 'bg-amber-400' },
   transit: { icon: Truck, tone: 'bg-sky-50 text-sky-700', bar: 'bg-sky-500' },
   arrived: { icon: MapPin, tone: 'bg-emerald-50 text-emerald-700', bar: 'bg-emerald-500' },
   delivered: { icon: CheckCircle2, tone: 'bg-[#f1f1f4] text-ink-3', bar: 'bg-ink-4' },
 }
-const fmtKg = (n: number) => (Math.round(n * 10) / 10).toLocaleString('ru-RU')
+export const fmtKg = (n: number) => (Math.round(n * 10) / 10).toLocaleString('ru-RU')
 
-function useFail() {
+export function useFail() {
   const { t } = useI18n()
   const toast = useToast()
   return (e: unknown) => {
@@ -34,7 +34,7 @@ function useFail() {
   }
 }
 
-function StatusSelect({ value, onChange, small }: { value: Status; onChange: (s: Status) => void; small?: boolean }) {
+export function StatusSelect({ value, onChange, small }: { value: Status; onChange: (s: Status) => void; small?: boolean }) {
   const { t } = useI18n()
   const Icon = META[value].icon
   return (
@@ -191,14 +191,14 @@ export default function Cargo() {
   const [parcels, setParcels] = useState<{ items: Parcel[]; total: number } | null>(null)
   const [q, setQ] = useState('')
   const [filter, setFilter] = useState<{ status?: Status; batch?: string }>({})
-  const [page, setPage] = useState(1)
+  const nav = useNavigate()
   const [modal, setModal] = useState<'' | 'settings' | 'import'>('')
 
   const loadParcels = useCallback(() => {
     if (!account) return
-    const p = new URLSearchParams({ account_id: String(account.id), q, page: String(page), status: filter.status || '', batch: filter.batch || '' })
+    const p = new URLSearchParams({ account_id: String(account.id), limit: '10', status: filter.status || '', batch: filter.batch || '' })
     api.get<{ items: Parcel[]; total: number }>(`/api/cargo/parcels?${p}`).then(setParcels).catch(() => setParcels({ items: [], total: 0 }))
-  }, [account, q, page, filter])
+  }, [account, filter])
   useEffect(() => { if (account) api.get<Overview>(`/api/cargo?account_id=${account.id}`).then(setO).catch(() => {}) }, [account])
   useEffect(() => { const h = setTimeout(loadParcels, 250); return () => clearTimeout(h) }, [loadParcels])
 
@@ -214,7 +214,6 @@ export default function Cargo() {
       toast(t('cargo.changed', { n: r.changed }))
     } catch (e) { fail(e) }
   }
-  const copy = (v: string) => { navigator.clipboard?.writeText(v).then(() => toast(t('cargo.copied'))).catch(() => {}) }
 
   const modals = <>
     {modal === 'settings' && <SettingsModal accountId={account.id} s={o.settings} onClose={() => setModal('')}
@@ -256,9 +255,12 @@ export default function Cargo() {
 
   const total = STATUSES.reduce((a, s) => a + o.stats[s], 0)
   const totalKg = STATUSES.reduce((a, s) => a + (o.weights?.[s] || 0), 0)
-  const pages = Math.max(1, Math.ceil((parcels?.total || 0) / 50))
-  const pickStatus = (s: Status) => { setFilter(f => ({ ...f, status: f.status === s ? undefined : s })); setPage(1) }
-  const pickBatch = (b: string) => { setFilter(f => ({ ...f, batch: f.batch === b ? undefined : b })); setPage(1) }
+  const pickStatus = (s: Status) => setFilter(f => ({ ...f, status: f.status === s ? undefined : s }))
+  const pickBatch = (b: string) => setFilter(f => ({ ...f, batch: f.batch === b ? undefined : b }))
+  const openAll = (query: string) => {
+    const p = new URLSearchParams(Object.entries({ q: query.trim(), status: filter.status || '', batch: filter.batch || '' }).filter(([, v]) => v))
+    nav(`/app/cargo/parcels${p.toString() ? `?${p}` : ''}`)
+  }
 
   return (
     <>
@@ -342,74 +344,24 @@ export default function Cargo() {
           <p className="mt-3 flex gap-2 rounded-xl bg-soft px-3 py-2.5 text-[12px] leading-snug text-ink-3"><BellRing className="mt-0.5 h-3.5 w-3.5 shrink-0" />{t('cargo.notify_d')}</p>
         </section>
 
-        {/* posilkalar */}
+        {/* posilkalar: oxirgi 10 tasi */}
         <section className="min-w-0 overflow-hidden rounded-2xl border border-line bg-white">
           <div className="flex flex-wrap items-center gap-2 border-b border-line p-3">
-            <div className="relative min-w-[200px] flex-1">
-              <Search className="absolute left-3 top-2.5 h-4 w-4 text-ink-4" />
-              <input className="input h-9 pl-9" placeholder={t('cargo.search')} value={q} onChange={e => { setQ(e.target.value); setPage(1) }} />
-            </div>
+            <h2 className="pl-1 text-[15px] font-bold">{t('cargo.parcels')}</h2>
             {filter.batch && <button onClick={() => pickBatch(filter.batch!)} className="chip hover:bg-[#ececf0]"><Package className="h-3 w-3" />{t('cargo.batch')} {filter.batch}<X className="h-3 w-3" /></button>}
             {filter.status && <button onClick={() => pickStatus(filter.status!)} className={`chip ${META[filter.status].tone}`}>{t(`cargo.s.${filter.status}` as TKey)}<X className="h-3 w-3" /></button>}
-            <span className="ml-auto text-[12.5px] tabular-nums text-ink-4">{parcels?.total ?? '…'}</span>
+            <form className="relative ml-auto w-full sm:w-64" onSubmit={e => { e.preventDefault(); openAll(q) }}>
+              <Search className="absolute left-3 top-2.5 h-4 w-4 text-ink-4" />
+              <input className="input h-9 pl-9" placeholder={t('cargo.search')} value={q} onChange={e => setQ(e.target.value)} />
+            </form>
           </div>
-          {parcels === null ? <Spinner /> : parcels.items.length === 0 ? (
-            <div className="flex flex-col items-center px-6 py-14 text-center">
-              <span className="grid h-12 w-12 place-items-center rounded-2xl bg-soft text-ink-4"><Search className="h-5 w-5" /></span>
-              <p className="mt-3 text-[13px] text-ink-4">{t('cargo.empty')}</p>
-            </div>
-          ) : (
-            <>
-              {/* katta ekran: jadval */}
-              <div className="scrollbar-thin hidden overflow-x-auto md:block">
-                <table className="w-full text-[13px]">
-                  <thead><tr className="border-b border-line bg-soft/60 text-left text-[11px] uppercase tracking-wider text-ink-4">
-                    {['cargo.col_track', 'cargo.client', 'cargo.col_weight', 'cargo.batch', 'cargo.status'].map(k => <th key={k} className="whitespace-nowrap px-4 py-2.5 font-semibold">{t(k as TKey)}</th>)}<th />
-                  </tr></thead>
-                  <tbody>{parcels.items.map(p => (
-                    <tr key={p.id} className="group border-b border-line last:border-0 hover:bg-soft/50">
-                      <td className="whitespace-nowrap px-4 py-2.5">
-                        <button onClick={() => copy(p.track)} title={t('cargo.copy')} className="inline-flex items-center gap-1.5 font-mono text-[12.5px] font-semibold hover:text-brand-700">
-                          {p.track}<Copy className="h-3 w-3 text-ink-4 opacity-0 group-hover:opacity-100" />
-                        </button>
-                        {p.status_at && <div className="text-[11px] text-ink-4">{ago(p.status_at)}</div>}
-                      </td>
-                      <td className="px-4 py-2.5"><Client p={p} /></td>
-                      <td className="whitespace-nowrap px-4 py-2.5 tabular-nums">{p.weight != null ? `${fmtKg(p.weight)} ${t('cargo.kg')}` : '—'}</td>
-                      <td className="whitespace-nowrap px-4 py-2.5">{p.batch ? <button onClick={() => pickBatch(p.batch)} className="chip hover:bg-[#ececf0]">{p.batch}</button> : '—'}</td>
-                      <td className="whitespace-nowrap px-4 py-2.5">
-                        <span className="inline-flex items-center gap-1.5">
-                          <StatusSelect small value={p.status} onChange={s => setStatus({ parcel_id: p.id }, s, 1)} />
-                          {p.notified && <span title={t('cargo.notified')} className="grid h-5 w-5 place-items-center rounded-full bg-emerald-50 text-emerald-600"><BellRing className="h-3 w-3" /></span>}
-                        </span>
-                      </td>
-                      <td className="px-2 py-2.5 text-right"><DelBtn p={p} onDone={loadParcels} /></td>
-                    </tr>
-                  ))}</tbody>
-                </table>
-              </div>
-              {/* telefon: kartochkalar */}
-              <div className="divide-y divide-line md:hidden">
-                {parcels.items.map(p => (
-                  <div key={p.id} className="flex items-start gap-3 p-3.5">
-                    <span className={`mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl ${META[p.status].tone}`}>{(() => { const I = META[p.status].icon; return <I className="h-4 w-4" /> })()}</span>
-                    <div className="min-w-0 flex-1">
-                      <button onClick={() => copy(p.track)} className="block max-w-full truncate font-mono text-[13px] font-semibold">{p.track}</button>
-                      <div className="mt-0.5 text-[12px] text-ink-3">{[p.code, p.weight != null ? `${fmtKg(p.weight)} ${t('cargo.kg')}` : '', p.batch && `${t('cargo.batch')} ${p.batch}`].filter(Boolean).join(' · ')}</div>
-                      <div className="mt-2"><StatusSelect small value={p.status} onChange={s => setStatus({ parcel_id: p.id }, s, 1)} /></div>
-                    </div>
-                    <DelBtn p={p} onDone={loadParcels} />
-                  </div>
-                ))}
-              </div>
-            </>
+          {parcels === null ? <Spinner /> : (
+            <ParcelList items={parcels.items} onStatus={(p, st) => setStatus({ parcel_id: p.id }, st, 1)} onDeleted={loadParcels} onBatch={pickBatch} />
           )}
-          {pages > 1 && (
-            <div className="flex items-center justify-end gap-2 border-t border-line p-2.5 text-[12.5px]">
-              <Button size="sm" variant="ghost" disabled={page <= 1} onClick={() => setPage(page - 1)}><ChevronLeft className="h-4 w-4" /></Button>
-              <span className="tabular-nums text-ink-3">{page} / {pages}</span>
-              <Button size="sm" variant="ghost" disabled={page >= pages} onClick={() => setPage(page + 1)}><ChevronRight className="h-4 w-4" /></Button>
-            </div>
+          {!!parcels?.total && (
+            <button onClick={() => openAll('')} className="flex w-full items-center justify-center gap-1.5 border-t border-line py-3 text-[13.5px] font-semibold text-brand-700 hover:bg-brand-50/40">
+              {t('cargo.all_parcels', { n: parcels.total })}<ArrowRight className="h-4 w-4" />
+            </button>
           )}
         </section>
       </div>
@@ -441,5 +393,67 @@ function DelBtn({ p, onDone }: { p: Parcel; onDone: () => void }) {
   return (
     <button onClick={async () => { if (confirm(`${p.track}\n${t('common.confirm_delete')}`)) { await api.del(`/api/cargo/parcels/${p.id}`); onDone() } }}
       className="rounded-lg p-1.5 text-ink-4 hover:bg-soft hover:text-brand-600 md:opacity-0 md:group-hover:opacity-100"><Trash2 className="h-4 w-4" /></button>
+  )
+}
+
+
+export function ParcelList({ items, onStatus, onDeleted, onBatch }: {
+  items: Parcel[]; onStatus: (p: Parcel, s: Status) => void; onDeleted: () => void; onBatch?: (b: string) => void
+}) {
+  const { t } = useI18n()
+  const ago = useTimeAgo()
+  const toast = useToast()
+  const copy = (v: string) => { navigator.clipboard?.writeText(v).then(() => toast(t('cargo.copied'))).catch(() => {}) }
+  if (!items.length) return (
+    <div className="flex flex-col items-center px-6 py-14 text-center">
+      <span className="grid h-12 w-12 place-items-center rounded-2xl bg-soft text-ink-4"><Search className="h-5 w-5" /></span>
+      <p className="mt-3 text-[13px] text-ink-4">{t('cargo.empty')}</p>
+    </div>
+  )
+  return (
+    <>
+      {/* katta ekran: jadval */}
+      <div className="scrollbar-thin hidden overflow-x-auto md:block">
+        <table className="w-full text-[13px]">
+          <thead><tr className="border-b border-line bg-soft/60 text-left text-[11px] uppercase tracking-wider text-ink-4">
+            {['cargo.col_track', 'cargo.client', 'cargo.col_weight', 'cargo.batch', 'cargo.status'].map(k => <th key={k} className="whitespace-nowrap px-4 py-2.5 font-semibold">{t(k as TKey)}</th>)}<th />
+          </tr></thead>
+          <tbody>{items.map(p => (
+            <tr key={p.id} className="group border-b border-line last:border-0 hover:bg-soft/50">
+              <td className="whitespace-nowrap px-4 py-2.5">
+                <button onClick={() => copy(p.track)} title={t('cargo.copy')} className="inline-flex items-center gap-1.5 font-mono text-[12.5px] font-semibold hover:text-brand-700">
+                  {p.track}<Copy className="h-3 w-3 text-ink-4 opacity-0 group-hover:opacity-100" />
+                </button>
+                {p.status_at && <div className="text-[11px] text-ink-4">{ago(p.status_at)}</div>}
+              </td>
+              <td className="px-4 py-2.5"><Client p={p} /></td>
+              <td className="whitespace-nowrap px-4 py-2.5 tabular-nums">{p.weight != null ? `${fmtKg(p.weight)} ${t('cargo.kg')}` : '—'}</td>
+              <td className="whitespace-nowrap px-4 py-2.5">{p.batch ? <button onClick={() => onBatch?.(p.batch)} className="chip hover:bg-[#ececf0]">{p.batch}</button> : '—'}</td>
+              <td className="whitespace-nowrap px-4 py-2.5">
+                <span className="inline-flex items-center gap-1.5">
+                  <StatusSelect small value={p.status} onChange={s => onStatus(p, s)} />
+                  {p.notified && <span title={t('cargo.notified')} className="grid h-5 w-5 place-items-center rounded-full bg-emerald-50 text-emerald-600"><BellRing className="h-3 w-3" /></span>}
+                </span>
+              </td>
+              <td className="px-2 py-2.5 text-right"><DelBtn p={p} onDone={onDeleted} /></td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </div>
+      {/* telefon: kartochkalar */}
+      <div className="divide-y divide-line md:hidden">
+        {items.map(p => (
+          <div key={p.id} className="flex items-start gap-3 p-3.5">
+            <span className={`mt-0.5 grid h-9 w-9 shrink-0 place-items-center rounded-xl ${META[p.status].tone}`}>{(() => { const I = META[p.status].icon; return <I className="h-4 w-4" /> })()}</span>
+            <div className="min-w-0 flex-1">
+              <button onClick={() => copy(p.track)} className="block max-w-full truncate font-mono text-[13px] font-semibold">{p.track}</button>
+              <div className="mt-0.5 text-[12px] text-ink-3">{[p.code, p.weight != null ? `${fmtKg(p.weight)} ${t('cargo.kg')}` : '', p.batch && `${t('cargo.batch')} ${p.batch}`].filter(Boolean).join(' · ')}</div>
+              <div className="mt-2"><StatusSelect small value={p.status} onChange={s => onStatus(p, s)} /></div>
+            </div>
+            <DelBtn p={p} onDone={onDeleted} />
+          </div>
+        ))}
+      </div>
+    </>
   )
 }

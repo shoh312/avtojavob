@@ -1902,27 +1902,41 @@ def cargo_settings(body: dict = Body(...), user: User = Depends(owner_user), db:
     return _cargo_overview(db, acc)
 
 
+def _owner_json(c: Contact | None) -> dict | None:
+    return {"id": c.id, "name": c.name or (f"@{c.username}" if c.username else ""), "channel": c.channel,
+            "phone": c.fields.get("phone") or ""} if c else None
+
+
 @app.get("/api/cargo/parcels")
-def cargo_parcels(account_id: int, q: str = "", status: str = "", batch: str = "", page: int = 1,
+def cargo_parcels(account_id: int, q: str = "", status: str = "", batch: str = "", offset: int = 0, limit: int = 50,
                   user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Posilkalar ro'yxati (offset/limit — cheksiz aylantirish uchun). q mijoz kodiga to'liq mos kelsa — mijoz kartasi."""
     acc = owned_account(db, user, account_id)
     stmt = select(CargoParcel).where(CargoParcel.account_id == acc.id)
+    client = None
     if q.strip():
-        like = f"%{q.strip().upper()}%"
-        stmt = stmt.where(or_(CargoParcel.track.like(like), CargoParcel.client_code.like(like)))
+        code = cargo.norm_code(acc, q)
+        exact = db.scalar(select(func.count(CargoParcel.id)).where(CargoParcel.account_id == acc.id,
+                                                                   CargoParcel.client_code == code))
+        if exact:  # mijoz kodi bilan qidirildi — faqat uning posilkalari va umumiy karta
+            stmt = stmt.where(CargoParcel.client_code == code)
+            agg = db.execute(select(CargoParcel.status, func.count(CargoParcel.id), func.coalesce(func.sum(CargoParcel.weight), 0))
+                             .where(CargoParcel.account_id == acc.id, CargoParcel.client_code == code)
+                             .group_by(CargoParcel.status)).all()
+            client = {"code": code, "contact": _owner_json(cargo.contact_by_code(db, acc.id, code)),
+                      "stats": {s: 0 for s in cargo.STATUSES} | {s: n for s, n, _ in agg},
+                      "weights": {s: 0 for s in cargo.STATUSES} | {s: round(float(kg or 0), 1) for s, _, kg in agg}}
+        else:
+            like = f"%{q.strip().upper()}%"
+            stmt = stmt.where(or_(CargoParcel.track.like(like), CargoParcel.client_code.like(like)))
     if status in cargo.STATUSES:
         stmt = stmt.where(CargoParcel.status == status)
     if batch:
         stmt = stmt.where(CargoParcel.batch == batch)
     total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
-    page = max(1, page)
-    rows = db.scalars(stmt.order_by(CargoParcel.id.desc()).offset((page - 1) * 50).limit(50)).all()
-    owners = {}
-    for code in {p.client_code for p in rows if p.client_code}:
-        c = cargo.contact_by_code(db, acc.id, code)
-        if c:
-            owners[code] = {"id": c.id, "name": c.name or (f"@{c.username}" if c.username else ""), "channel": c.channel}
-    return {"items": [cargo.parcel_json(p, owners.get(p.client_code)) for p in rows], "total": total, "per_page": 50}
+    rows = db.scalars(stmt.order_by(CargoParcel.id.desc()).offset(max(0, offset)).limit(max(1, min(limit, 100)))).all()
+    owners = {code: _owner_json(cargo.contact_by_code(db, acc.id, code)) for code in {p.client_code for p in rows if p.client_code}}
+    return {"items": [cargo.parcel_json(p, owners.get(p.client_code)) for p in rows], "total": total, "client": client}
 
 
 @app.post("/api/cargo/import")
@@ -1961,6 +1975,10 @@ def cargo_status(body: dict = Body(...), user: User = Depends(current_user), db:
     stmt = select(CargoParcel).where(CargoParcel.account_id == acc.id)
     if body.get("parcel_id"):
         stmt = stmt.where(CargoParcel.id == int(body["parcel_id"]))
+    elif str(body.get("client_code") or "").strip():  # mijozning hamma posilkasi (masalan, hammasini berish)
+        stmt = stmt.where(CargoParcel.client_code == cargo.norm_code(acc, str(body["client_code"])))
+        if body.get("from_status") in cargo.STATUSES:
+            stmt = stmt.where(CargoParcel.status == body["from_status"])
     elif str(body.get("batch") or "").strip():
         stmt = stmt.where(CargoParcel.batch == str(body["batch"]).strip())
     else:

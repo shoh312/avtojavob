@@ -27,6 +27,7 @@ import CrmHub from './pages/crm/Hub'
 import Products from './pages/Products'
 import Content from './pages/Content'
 import Cargo from './pages/Cargo'
+import CargoParcels from './pages/CargoParcels'
 import Team from './pages/Team'
 import { Forgot, Reset } from './pages/Recover'
 import AdminOverviewPage from './pages/admin/AdminOverview'
@@ -97,6 +98,7 @@ createRoot(document.getElementById('root')!).render(
                 <Route path="products" element={<Products />} />
                 <Route path="content" element={<Content />} />
                 <Route path="cargo" element={<Cargo />} />
+                <Route path="cargo/parcels" element={<CargoParcels />} />
                 <Route path="team" element={<Team />} />
                 <Route path="broadcasts" element={<Broadcasts />} />
                 <Route path="integrations" element={<Integrations />} />
