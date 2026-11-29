@@ -52,18 +52,29 @@ def active_products(db: Session, account_id: int) -> list[Product]:
                       .order_by(Product.sort, Product.id)).all()
 
 
-def catalog_text(products: list[Product]) -> str:
-    """AI uchun katalog: id, nom, narx, tavsif."""
+BIG_CATALOG = 25
+_WORD = re.compile(r"[\w'-]{3,}", re.U)
+
+
+def _words(text: str) -> set[str]:
+    return {w.lower()[:6] for w in _WORD.findall(text or "")}  # 6 harf — qo'shimchalarni (kursi, kurslar) e'tiborsiz
+
+
+def catalog_text(products: list[Product], focus: str = "") -> str:
+    """AI uchun katalog: id, nom, narx, tavsif. Katalog katta bo'lsa — hammasining faqat nomi va narxi,
+    tavsif esa faqat suhbatda tilga olingan mahsulotlar uchun (token tejaladi, AI hammasini sanab bermaydi)."""
     if not products:
         return ""
+    big = len(products) > BIG_CATALOG
+    want = _words(focus) if big else set()
     lines = []
     for p in products:
         line = f"- [id {p.id}] {p.name}"
         if p.price:
             line += f" — {p.price}"
-        if p.description:
+        if p.description and (not big or _words(p.name) & want):
             line += f": {p.description.strip()}"
-        lines.append(line[:600])
+        lines.append(line[:600] if not big else line[:400])
     return "\n".join(lines)
 
 

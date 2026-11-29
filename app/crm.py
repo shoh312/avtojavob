@@ -1,6 +1,7 @@
 """CRM: savdo voronkasi (bosqichlar), bitim summasi, izohlar."""
 
 import json
+import re
 import uuid
 
 from sqlalchemy.orm import Session
@@ -107,3 +108,12 @@ def auto_assign(db: Session, contact: Contact) -> None:
         .group_by(Contact.assigned_to)).all())
     member = min(members, key=lambda m: (load.get(m.id, 0), m.id))
     assign(db, contact, member, "⚡ auto")
+
+
+def plausible_phone(raw: str) -> bool:
+    """Telefonga o'xshaydimi: harfsiz, 9-13 raqam (+ bilan boshlansa 15 gacha). Trek raqamlari (14-15+ raqam) o'tmaydi."""
+    raw = str(raw or "").strip()
+    if not raw or re.search(r"[A-Za-zА-Яа-я]", raw):
+        return False
+    digits = re.sub(r"\D", "", raw)
+    return 9 <= len(digits) <= (15 if raw.startswith("+") else 13)

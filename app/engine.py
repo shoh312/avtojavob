@@ -185,8 +185,7 @@ def extract_contact_info(text: str) -> dict:
     if m:
         found["email"] = m.group(0)[:200]
     for m in _PHONE.finditer(_EMAIL.sub(" ", text or "")):
-        digits = re.sub(r"\D", "", m.group(0))
-        if 9 <= len(digits) <= 15:
+        if crm.plausible_phone(m.group(0)):
             found["phone"] = m.group(0).strip()[:40]
             break
     return found
@@ -195,6 +194,8 @@ def extract_contact_info(text: str) -> dict:
 def capture_lead(db: Session, account: IGAccount, contact: Contact, text: str) -> bool:
     """Direct'dagi telefon/email: kontaktga saqlash, CRM'ga qo'shish, Telegram'ga xabar."""
     found = {k: v for k, v in extract_contact_info(text).items() if contact.fields.get(k) != v}
+    if found.get("phone") and cargo.is_track(db, account, found["phone"]):
+        found.pop("phone")  # kargo trek raqami — telefon emas
     if not found:
         return False
     fields = contact.fields

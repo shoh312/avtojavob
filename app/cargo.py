@@ -230,6 +230,15 @@ def lookup(db: Session, account: IGAccount, text: str, lang: str | None) -> str 
     return t("not_found", lang, q=q) if q else None
 
 
+def is_track(db: Session, account: IGAccount, value: str) -> bool:
+    """Bu qiymat shu akkauntdagi posilka trek raqamimi (telefon deb saqlanmasligi uchun)."""
+    v = re.sub(r"\s+", "", str(value or "")).upper()
+    if not v or not account.cargo_json:
+        return False
+    return db.scalar(select(CargoParcel.id).where(CargoParcel.account_id == account.id, CargoParcel.track == v)
+                     .limit(1)) is not None
+
+
 # ---------------------------------------------------------------- import
 
 def read_table(data: bytes, filename: str) -> list[list[str]]:

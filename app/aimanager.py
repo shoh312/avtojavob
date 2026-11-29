@@ -46,8 +46,9 @@ def cfg_of(account: IGAccount, overrides: dict | None = None) -> Cfg:
                handoff=bool(pick("handoff", "ai_handoff")))
 
 
-def _system(cfg: Cfg, account: IGAccount, products: list, followup: bool, current: str, known: str) -> str:
-    cat = catalog.catalog_text(products)
+def _system(cfg: Cfg, account: IGAccount, products: list, followup: bool, current: str, known: str,
+            focus: str = "") -> str:
+    cat = catalog.catalog_text(products, focus)
     task = ("The customer has NOT replied for a while. Write ONE short, friendly follow-up message that brings them back "
             "to the conversation (no pressure, no repeating everything)." if followup
             else "Reply to the customer's last message.")
@@ -59,6 +60,9 @@ def _system(cfg: Cfg, account: IGAccount, products: list, followup: bool, curren
         "schedules or promises. If something is not written there, say a colleague will clarify.",
         "If the customer asks the price (or wants to buy) without naming the product and there are several, briefly "
         "list them and ask which one interests them — don't send all prices at once.",
+        "If the customer asks what you have (or the catalog is large): name AT MOST 10 products — names only, no prices "
+        "or descriptions, no product tags — then say there is more and ask what exactly they are looking for. Give "
+        "price, details and the product tag only for a product the customer chose or named.",
         "When you mention specific products, add their tags at the very end of the reply, e.g. [[product:12]] (max 3); "
         "the customer automatically gets a card with photo, price, full description and an Order button — so when "
         "you add a tag, do NOT repeat the product details in your text (one short sentence is enough).",
@@ -115,8 +119,9 @@ def _ask(db: Session, cfg: Cfg, account: IGAccount, contact: Contact | None, fol
          history: list[dict] | None = None, stage_id: str | None = None, hint: str | None = None) -> dict | None:
     products = catalog.active_products(db, account.id)
     current = crm.stage_by_id(account, contact.stage if contact is not None else stage_id)
-    system = _system(cfg, account, products, followup, current["name"] if current else "none", _known(contact))
     history = list(history) if history is not None else _history(db, contact)
+    focus = " ".join(m["content"] for m in history[-6:] if m.get("role") == "user")
+    system = _system(cfg, account, products, followup, current["name"] if current else "none", _known(contact), focus)
     if hint:
         history.append({"role": "user", "content": hint})
     system += services.language_hint(history)
@@ -155,7 +160,7 @@ def clean_fields(raw) -> dict:
     if name and name.lower() not in ("null", "none") and len(name) <= 80:
         out["name"] = name
     phone = str(raw.get("phone") or "").strip()
-    if len(re.sub(r"\D", "", phone)) >= 7:
+    if crm.plausible_phone(phone):
         out["phone"] = phone[:40]
     email = str(raw.get("email") or "").strip()
     if re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
@@ -165,6 +170,8 @@ def clean_fields(raw) -> dict:
 
 def save_fields(db: Session, contact: Contact, raw) -> dict:
     found = clean_fields(raw)
+    if found.get("phone") and cargo.is_track(db, contact.account, found["phone"]):
+        found.pop("phone")
     new = {}
     if found.get("name") and not contact.name:
         contact.name = found["name"]

@@ -2181,6 +2181,9 @@ def test_cargo_module(client, monkeypatch):
     assert xlsx_bad["error"] == "bad_file"
 
     # mijoz trek yoki kod yozadi -> bazadan javob (AI o'chiq bo'lsa ham)
+    tg(30, "SF55555555555")  # faqat raqamli trek telefon deb saqlanmasin
+    with SessionLocal() as db:
+        assert "phone" not in db.query(Contact).filter_by(account_id=acc, igsid="tg:9101").one().fields
     tg(3, "Salom, yukim qayerda? yt1234567890")
     txt = last()
     assert "YT1234567890" in txt and "2.3" in txt and "45" in txt
@@ -2207,3 +2210,17 @@ def test_cargo_module(client, monkeypatch):
     assert client.get(f"/api/cargo/parcels?account_id={acc}", headers=H).json()["total"] == 2
     client.put("/api/cargo/settings", json={"account_id": acc, "enabled": False}, headers=H)
     client.delete(f"/api/accounts/{acc}/tg-channel", headers=H)
+
+
+def test_phone_and_big_catalog():
+    """Telefon: trek raqamlari va uzun raqamlar telefon emas. Katta katalog: tavsif faqat kerakli mahsulotlarga."""
+    from types import SimpleNamespace
+    from app import catalog, crm
+    assert crm.plausible_phone("+992 90 123 45 67") and crm.plausible_phone("901234567") and crm.plausible_phone("992901234567")
+    assert not crm.plausible_phone("438922148811787") and not crm.plausible_phone("YT1234567890") and not crm.plausible_phone("12345")
+    small = [SimpleNamespace(id=i, name=f"Kurs {i}", price="10$", description="uzun tavsif") for i in range(5)]
+    assert catalog.catalog_text(small).count("uzun tavsif") == 5
+    big = [SimpleNamespace(id=i, name=f"Mahsulot{i}", price="10$", description="uzun tavsif") for i in range(40)]
+    big.append(SimpleNamespace(id=99, name="Python kursi", price="1200 TJS", description="2 oylik, mentor bilan"))
+    txt = catalog.catalog_text(big, "python kurslari haqida ayting")
+    assert txt.count("uzun tavsif") == 0 and "Python kursi — 1200 TJS: 2 oylik, mentor bilan" in txt and "[id 7] Mahsulot7 — 10$" in txt
