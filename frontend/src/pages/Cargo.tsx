@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, Navigate, useNavigate } from 'react-router-dom'
 import { ArrowRight, BellRing, Boxes, CheckCircle2, ChevronDown, Copy, Factory, FileSpreadsheet, Instagram, MapPin, Package, Plus, Search, Send, Settings2, Trash2, Truck, Upload, UsersRound, X } from 'lucide-react'
 import { api, ApiError } from '../api'
 import { useAuth } from '../auth'
@@ -232,36 +232,7 @@ export default function Cargo() {
   </>
 
   /* ---------- yoqilmagan: tanishtiruv ---------- */
-  if (!o.settings.enabled) return (
-    <>
-      <div className="relative mx-auto max-w-3xl overflow-hidden rounded-[28px] border border-line bg-white px-6 py-10 text-center sm:px-12">
-        <div className="pointer-events-none absolute -left-16 -top-20 h-56 w-56 rounded-full bg-amber-100/70 blur-3xl" />
-        <div className="pointer-events-none absolute -bottom-24 -right-10 h-56 w-56 rounded-full bg-emerald-100/70 blur-3xl" />
-        <div className="relative">
-          <span className="mx-auto grid h-16 w-16 place-items-center rounded-[22px] bg-gradient-to-br from-[#f59e0b] to-[#ea580c] text-white shadow-[0_16px_30px_-14px_rgba(234,88,12,.7)]"><Boxes className="h-8 w-8" /></span>
-          <h1 className="mt-5 text-[26px] font-extrabold tracking-tight">{t('cargo.intro_t')}</h1>
-          <p className="mx-auto mt-2 max-w-lg text-[14.5px] text-ink-3">{t('cargo.sub')}</p>
-          <div className="mt-8 grid gap-3 text-left sm:grid-cols-4">
-            {STATUSES.map((s, i) => {
-              const M = META[s]
-              return (
-                <div key={s} className="relative rounded-2xl border border-line bg-white/80 p-4">
-                  <span className={`grid h-9 w-9 place-items-center rounded-xl ${M.tone}`}><M.icon className="h-[18px] w-[18px]" /></span>
-                  <div className="mt-2.5 text-[13.5px] font-bold">{t(`cargo.s.${s}` as TKey)}</div>
-                  {i < 3 && <ArrowRight className="absolute -right-2.5 top-1/2 hidden h-5 w-5 -translate-y-1/2 rounded-full bg-white text-ink-4 sm:block" />}
-                </div>
-              )
-            })}
-          </div>
-          <ul className="mx-auto mt-7 max-w-xl space-y-2.5 text-left text-[14px] text-ink-2">
-            {(['cargo.f1', 'cargo.f2', 'cargo.f3', 'cargo.f4'] as TKey[]).map(k => <li key={k} className="flex gap-2.5"><CheckCircle2 className="mt-0.5 h-[18px] w-[18px] shrink-0 text-emerald-500" />{t(k)}</li>)}
-          </ul>
-          <Button size="lg" className="mt-8" onClick={() => setModal('settings')}><Settings2 className="h-4 w-4" />{t('cargo.enable')}</Button>
-        </div>
-      </div>
-      {modals}
-    </>
-  )
+  if (!o.settings.enabled) return <Navigate to="/app/integrations?open=cargo" replace />
 
   const total = STATUSES.reduce((a, s) => a + o.stats[s], 0)
   const totalKg = STATUSES.reduce((a, s) => a + (o.weights?.[s] || 0), 0)

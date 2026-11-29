@@ -30,7 +30,7 @@ const META: Record<Key, { icon: typeof Bot; bg: string; title: TKey; what: TKey 
 }
 // Xaritadagi joylashuv (foizda)
 const POS: Record<Key, [number, number]> = {
-  instagram: [12, 32], tgchat: [12, 72], ai: [33, 14], telegram: [67, 14], webhook: [88, 50], catalog: [38, 86], cargo: [64, 86],
+  instagram: [12, 32], tgchat: [12, 72], ai: [33, 14], telegram: [67, 14], webhook: [88, 50], catalog: [50, 86], cargo: [0, 0],
 }
 
 function StatusPill({ s }: { s: State }) {
@@ -80,7 +80,7 @@ function StepTitle({ n, children }: { n: number; children: ReactNode }) {
 export default function Integrations() {
   const { t } = useI18n()
   const toast = useToast()
-  const { account } = useAuth()
+  const { account, refresh } = useAuth()
   const [d, setD] = useState<Integ | null>(null)
   const [params] = useSearchParams()
   const [open, setOpen] = useState<Key | null>(() => (['instagram', 'tgchat', 'ai', 'telegram', 'webhook', 'catalog', 'cargo'].includes(params.get('open') || '') ? params.get('open') as Key : null))
@@ -114,7 +114,7 @@ export default function Integrations() {
     catalog: d.products ? 'on' : 'setup',
     cargo: d.cargo ? 'on' : 'off',
   }
-  const keys = Object.keys(META) as Key[]
+  const keys = (Object.keys(META) as Key[]).filter(k => k !== 'cargo')
   const onCount = keys.filter(k => state[k] === 'on').length
   const detail: Record<Key, string> = {
     instagram: `@${d.instagram.username}`,
@@ -188,6 +188,17 @@ export default function Integrations() {
             </button>
           )
         })}
+      </div>
+
+      <h2 className="mb-1 mt-10 text-[13px] font-bold uppercase tracking-wider text-ink-3">{t('int2.modules')}</h2>
+      <p className="mb-3 text-[12.5px] text-ink-4">{t('int2.modules_d')}</p>
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        <button onClick={() => setOpen('cargo')} className="flex items-center gap-3 rounded-2xl border border-line bg-white px-4 py-3.5 text-left transition hover:shadow-card">
+          <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-xl text-white ${META.cargo.bg}`}><Boxes className="h-5 w-5" /></span>
+          <span className="min-w-0 flex-1"><span className="block text-[14px] font-bold">{t('cargo.title')}</span>
+            <span className="block truncate text-[12px] text-ink-3">{t('cargo.w')}</span></span>
+          <StatusPill s={d.cargo ? 'on' : 'off'} />
+        </button>
       </div>
 
       <h2 className="mb-3 mt-10 text-[13px] font-bold uppercase tracking-wider text-ink-3">{t('int2.soon')}</h2>
@@ -338,9 +349,16 @@ export default function Integrations() {
               <li key={k} className="flex items-start gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />{t(k)}</li>
             ))}
           </ul>
-          <Link to="/app/cargo" className="inline-flex h-11 items-center gap-2 rounded-xl bg-ink px-5 text-[14px] font-semibold text-white hover:bg-black">
-            {t(d.cargo ? 'cargo.open' : 'cargo.enable')}<ArrowRight className="h-4 w-4" />
-          </Link>
+          <label className="mb-4 flex items-center justify-between gap-4 rounded-2xl border border-line px-4 py-3">
+            <span><span className="block text-[14px] font-semibold">{t('cargo.enabled')}</span><span className="block text-[12px] text-ink-3">{t('cargo.toggle_d')}</span></span>
+            <Toggle checked={d.cargo} onChange={v => run('cargo', async () => {
+              await api.put('/api/cargo/settings', { account_id: account.id, enabled: v })
+              setD({ ...d, cargo: v }); await refresh()
+            })} />
+          </label>
+          {d.cargo && <Link to="/app/cargo" className="inline-flex h-11 items-center gap-2 rounded-xl bg-ink px-5 text-[14px] font-semibold text-white hover:bg-black">
+            {t('cargo.open')}<ArrowRight className="h-4 w-4" />
+          </Link>}
         </Drawer>
       )}
 
