@@ -1863,8 +1863,10 @@ def broadcasts_create(body: dict = Body(...), user: User = Depends(current_user)
 # ---------------------------------------------------------------- kargo moduli
 
 def _cargo_overview(db: Session, acc: IGAccount) -> dict:
-    stats = dict(db.execute(select(CargoParcel.status, func.count(CargoParcel.id)).where(
-        CargoParcel.account_id == acc.id).group_by(CargoParcel.status)).all())
+    agg = db.execute(select(CargoParcel.status, func.count(CargoParcel.id), func.coalesce(func.sum(CargoParcel.weight), 0))
+                     .where(CargoParcel.account_id == acc.id).group_by(CargoParcel.status)).all()
+    stats = {st: n for st, n, _ in agg}
+    weights = {st: round(float(kg or 0), 1) for st, _, kg in agg}
     rows = db.execute(select(CargoParcel.batch, CargoParcel.status, func.count(CargoParcel.id),
                              func.coalesce(func.sum(CargoParcel.weight), 0), func.max(CargoParcel.status_at))
                       .where(CargoParcel.account_id == acc.id, CargoParcel.batch != "")
@@ -1881,7 +1883,8 @@ def _cargo_overview(db: Session, acc: IGAccount) -> dict:
         b["status"] = max(b["statuses"].items(), key=lambda x: x[1])[0]
     items = sorted(batches.values(), key=lambda b: b["updated_at"] or "", reverse=True)
     return {"settings": cargo.settings(acc), "statuses": list(cargo.STATUSES),
-            "stats": {s: stats.get(s, 0) for s in cargo.STATUSES}, "batches": items[:100]}
+            "stats": {s: stats.get(s, 0) for s in cargo.STATUSES},
+            "weights": {s: weights.get(s, 0) for s in cargo.STATUSES}, "batches": items[:100]}
 
 
 @app.get("/api/cargo")
