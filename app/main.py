@@ -1525,6 +1525,18 @@ def integrations_save(account_id: int, body: dict = Body(...), user: User = Depe
     return _integrations_json(db, acc)
 
 
+def _bot_in_use(db: Session, token: str, column: str) -> bool:
+    """Bot tokeni boshqa vazifada (xabarnoma yoki mijozlar boti) ishlatilyaptimi — har qanday akkauntda."""
+    col = getattr(IGAccount, column)
+    for enc in db.scalars(select(col).where(col != "")):
+        try:
+            if decrypt(enc) == token:
+                return True
+        except Exception:  # noqa: BLE001
+            continue
+    return False
+
+
 @app.post("/api/accounts/{account_id}/telegram")
 def telegram_connect(account_id: int, body: dict = Body(...), user: User = Depends(owner_user),
                      db: Session = Depends(get_db)):
@@ -1532,6 +1544,8 @@ def telegram_connect(account_id: int, body: dict = Body(...), user: User = Depen
     token = str(body.get("bot_token") or "").strip()
     if not token or ":" not in token:
         err("tg_invalid")
+    if _bot_in_use(db, token, "tgc_bot_token_enc"):
+        err("tg_same_bot")  # bu bot mijozlar boti sifatida ulangan — webhook'ini olib qo'ymaylik
     acc.tg_secret = secrets.token_urlsafe(24)
     try:
         chat_id, title = services.telegram_connect(token, tgbot.webhook_url(acc), acc.tg_secret)
@@ -1566,7 +1580,7 @@ def tg_channel_connect(account_id: int, body: dict = Body(...), user: User = Dep
     token = str(body.get("bot_token") or "").strip()
     if not token or ":" not in token or len(token) > 100:
         err("tg_invalid")
-    if acc.tg_bot_token_enc and decrypt(acc.tg_bot_token_enc) == token:
+    if _bot_in_use(db, token, "tg_bot_token_enc"):
         err("tg_same_bot")  # xabarnoma boti bilan bir xil bo'lmasin — bitta botga bitta webhook
     if not settings.APP_URL.startswith("https://"):
         err("tg_https")
