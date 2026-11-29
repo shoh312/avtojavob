@@ -23,7 +23,7 @@ from .db import SessionLocal
 from .flows import field_key, trigger_of
 from .models import (SEND_KINDS, Broadcast, Contact, EventLog, Flow, FlowSession, IGAccount, Message, NodeStat,
                      ProcessedEvent, ScheduledJob, utcnow)
-from . import aimanager, catalog, channels, crm, services, tgbot
+from . import aimanager, cargo, catalog, channels, crm, services, tgbot
 from .plans import account_owner_active
 from .security import decrypt, encrypt
 
@@ -855,6 +855,8 @@ def handle_messaging(db: Session, account: IGAccount, event: dict) -> None:
             return
 
     flow, trig = find_flow(db, account, kind, text, channel=channel)
+    if not flow and kind == "dm" and text and cargo_reply(db, account, contact, text, mid):
+        return
     if not flow:
         # Hech bir ssenariy mos kelmadi: AI yordamchi yoki operatorga xabarnoma
         if kind == "dm" and text and mark_processed(db, f"m:{mid}"):
@@ -866,6 +868,21 @@ def handle_messaging(db: Session, account: IGAccount, event: dict) -> None:
         return
     ctx = make_ctx(db, account, contact, flow, incoming=text or f"[{kind}]")
     start_flow(ctx, trig)
+
+
+def cargo_reply(db: Session, account: IGAccount, contact: Contact, text: str, mid: str) -> bool:
+    """Kargo: xabarda trek raqami yoki mijoz kodi bo'lsa — bazadan holatini yuboradi."""
+    answer = cargo.lookup(db, account, text, contact_lang(db, contact))
+    if not answer or not mark_processed(db, f"m:{mid}"):
+        return False
+    try:
+        channels.send(db, account, contact, {"text": answer[:1000]})
+    except ig.IGError as e:
+        log_event(db, account, contact, "error", text, f"cargo → {e}")
+        return True
+    log_event(db, account, contact, "dm_reply", text, answer[:300])
+    record_message(db, account.id, contact, "out", answer, "flow")
+    return True
 
 
 def handle_order(db: Session, account: IGAccount, contact: Contact, product_id: int) -> None:

@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { ArrowRight, Bot, BotMessageSquare, CheckCircle2, Copy, ExternalLink, FileSpreadsheet, Instagram, Lock, MessageCircle, Send, ShoppingBag, Sparkles, Webhook, Workflow, X, Zap } from 'lucide-react'
+import { ArrowRight, Bot, BotMessageSquare, Boxes, CheckCircle2, Copy, ExternalLink, FileSpreadsheet, Instagram, Lock, MessageCircle, Send, ShoppingBag, Sparkles, Webhook, Workflow, X, Zap } from 'lucide-react'
 import { api, ApiError } from '../api'
 import { useAuth } from '../auth'
 import { useI18n, type TKey } from '../i18n'
@@ -14,9 +14,9 @@ type Integ = AiSettings & {
   tg_notify_leads: boolean; tg_notify_inbox: boolean; tg_notify_all: boolean
   tg_channel: { connected: boolean; bot: string; name: string; https: boolean; business: { connected: boolean; name: string; can_reply: boolean } }
   instagram: { username: string; active: boolean; picture_url: string }
-  products: number; webhook_flows: { id: number; name: string }[]
+  products: number; webhook_flows: { id: number; name: string }[]; cargo: boolean
 }
-type Key = 'instagram' | 'tgchat' | 'ai' | 'telegram' | 'webhook' | 'catalog'
+type Key = 'instagram' | 'tgchat' | 'ai' | 'telegram' | 'webhook' | 'catalog' | 'cargo'
 type State = 'on' | 'off' | 'setup'
 
 const META: Record<Key, { icon: typeof Bot; bg: string; title: TKey; what: TKey }> = {
@@ -26,10 +26,11 @@ const META: Record<Key, { icon: typeof Bot; bg: string; title: TKey; what: TKey 
   telegram: { icon: Send, bg: 'bg-[#229ED9]', title: 'int.tg.title', what: 'int2.tg.w' },
   webhook: { icon: Webhook, bg: 'bg-ink', title: 'int.wh.title', what: 'int2.wh.w' },
   catalog: { icon: ShoppingBag, bg: 'bg-emerald-500', title: 'nav.products', what: 'int2.cat.w' },
+  cargo: { icon: Boxes, bg: 'bg-gradient-to-br from-[#f59e0b] to-[#ea580c]', title: 'cargo.title', what: 'cargo.w' },
 }
 // Xaritadagi joylashuv (foizda)
 const POS: Record<Key, [number, number]> = {
-  instagram: [12, 32], tgchat: [12, 72], ai: [33, 14], telegram: [67, 14], webhook: [88, 50], catalog: [50, 86],
+  instagram: [12, 32], tgchat: [12, 72], ai: [33, 14], telegram: [67, 14], webhook: [88, 50], catalog: [38, 86], cargo: [64, 86],
 }
 
 function StatusPill({ s }: { s: State }) {
@@ -82,7 +83,7 @@ export default function Integrations() {
   const { account } = useAuth()
   const [d, setD] = useState<Integ | null>(null)
   const [params] = useSearchParams()
-  const [open, setOpen] = useState<Key | null>(() => (['instagram', 'tgchat', 'ai', 'telegram', 'webhook', 'catalog'].includes(params.get('open') || '') ? params.get('open') as Key : null))
+  const [open, setOpen] = useState<Key | null>(() => (['instagram', 'tgchat', 'ai', 'telegram', 'webhook', 'catalog', 'cargo'].includes(params.get('open') || '') ? params.get('open') as Key : null))
   const [token, setToken] = useState('')
   const [busy, setBusy] = useState('')
   const [aiDirty, setAiDirty] = useState<{ name: string; prompt: string } | null>(null)
@@ -111,6 +112,7 @@ export default function Integrations() {
     telegram: d.telegram.connected ? 'on' : 'setup',
     webhook: d.webhook_flows.length ? 'on' : 'off',
     catalog: d.products ? 'on' : 'setup',
+    cargo: d.cargo ? 'on' : 'off',
   }
   const keys = Object.keys(META) as Key[]
   const onCount = keys.filter(k => state[k] === 'on').length
@@ -121,6 +123,7 @@ export default function Integrations() {
     telegram: d.telegram.connected ? (d.telegram.bot ? `@${d.telegram.bot}` : d.telegram.chat) : t('int2.tg.d_off'),
     webhook: d.webhook_flows.length ? t('int2.wh.d_on', { n: d.webhook_flows.length }) : t('int2.wh.d_off'),
     catalog: d.products ? t('int2.cat.d_on', { n: d.products }) : t('int2.cat.d_off'),
+    cargo: d.cargo ? t('int2.s.on') : t('int2.s.off'),
   }
 
   return (
@@ -325,6 +328,19 @@ export default function Integrations() {
                 onClick={() => run('tgc', async () => { setD(await api.post<Integ>(`${base}/tg-channel`, { bot_token: token })); setToken(''); toast(t('tgc.ok')) })}>{t('tgc.connect')}</Button>
             </div>
           )}
+        </Drawer>
+      )}
+
+      {open === 'cargo' && (
+        <Drawer k="cargo" onClose={() => setOpen(null)}>
+          <ul className="mb-6 space-y-2.5 text-[13.5px] leading-relaxed text-ink-2">
+            {(['cargo.f1', 'cargo.f2', 'cargo.f3', 'cargo.f4'] as TKey[]).map(k => (
+              <li key={k} className="flex items-start gap-2"><CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-500" />{t(k)}</li>
+            ))}
+          </ul>
+          <Link to="/app/cargo" className="inline-flex h-11 items-center gap-2 rounded-xl bg-ink px-5 text-[14px] font-semibold text-white hover:bg-black">
+            {t(d.cargo ? 'cargo.open' : 'cargo.enable')}<ArrowRight className="h-4 w-4" />
+          </Link>
         </Drawer>
       )}
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { Activity, AlertTriangle, BarChart3, Blocks, Check, ChevronDown, ChevronsUpDown, CreditCard, Home, Inbox, Instagram, KanbanSquare, LogOut, Megaphone, Menu, Plus, RefreshCw, Settings, ShoppingBag, SlidersHorizontal, Sparkles, UserCog, UsersRound, Workflow, X } from 'lucide-react'
+import { Activity, AlertTriangle, BarChart3, Blocks, Boxes, Check, ChevronDown, ChevronsUpDown, CreditCard, Home, Inbox, Instagram, KanbanSquare, LogOut, Megaphone, Menu, Plus, RefreshCw, Settings, ShoppingBag, SlidersHorizontal, Sparkles, UserCog, UsersRound, Workflow, X } from 'lucide-react'
 import { useAuth } from '../auth'
 import { useI18n, type TKey } from '../i18n'
 import { api } from '../api'
@@ -8,7 +8,7 @@ import { Logo } from './Logo'
 import { Avatar } from './ui'
 import { PlanBadge, PlanBanner, PlanCard, planStatus } from './Plan'
 
-type NavItem = { to: string; key: TKey; icon: typeof Home; end?: boolean; owner?: boolean }
+type NavItem = { to: string; key: TKey; icon: typeof Home; end?: boolean; owner?: boolean; cargo?: boolean }
 const NAV_GROUPS: { key: TKey | null; items: NavItem[] }[] = [
   { key: null, items: [
     { to: '/app', key: 'nav.home', icon: Home, end: true },
@@ -17,6 +17,7 @@ const NAV_GROUPS: { key: TKey | null; items: NavItem[] }[] = [
   { key: 'nav.g.sales', items: [
     { to: '/app/crm', key: 'nav.crm', icon: KanbanSquare },
     { to: '/app/products', key: 'nav.products', icon: ShoppingBag },
+    { to: '/app/cargo', key: 'nav.cargo', icon: Boxes, cargo: true },
     { to: '/app/content', key: 'nav.content', icon: Sparkles },
   ] },
   { key: 'nav.g.auto', items: [
@@ -48,11 +49,11 @@ function useUnread() {
 
 function NavGroup({ title, items, onNavigate, unread }: { title: TKey | null; items: NavItem[]; onNavigate?: () => void; unread: number }) {
   const { t } = useI18n()
-  const { me } = useAuth()
+  const { me, account } = useAuth()
   const loc = useLocation()
   const storageKey = `cf_nav_${title}`
   const [open, setOpen] = useState(() => { try { return localStorage.getItem(storageKey) !== '0' } catch { return true } })
-  const visible = items.filter(i => !(i.owner && me?.user.role === 'manager'))
+  const visible = items.filter(i => !(i.owner && me?.user.role === 'manager') && !(i.cargo && !account?.cargo))
   if (!visible.length) return null
   const hasActive = visible.some(i => (i.end ? loc.pathname === i.to : loc.pathname.startsWith(i.to)))
   const shown = open || hasActive

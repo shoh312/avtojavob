@@ -6,8 +6,8 @@ async function request<T>(method: string, url: string, body?: unknown): Promise<
   const res = await fetch(url, {
     method,
     credentials: 'same-origin',
-    headers: { 'X-ChatFlow': '1', ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}) },
-    body: body !== undefined ? JSON.stringify(body) : undefined,
+    headers: { 'X-ChatFlow': '1', ...(body !== undefined && !(body instanceof FormData) ? { 'Content-Type': 'application/json' } : {}) },
+    body: body instanceof FormData ? body : body !== undefined ? JSON.stringify(body) : undefined,
   })
   let data: any = null
   try { data = await res.json() } catch { /* bo'sh javob */ }
@@ -41,7 +41,7 @@ export type AdminOverview = {
   ig_accounts: number; flows_active: number; contacts: number; sent_24h: number; currency: string
   series: { signups: SeriesPoint[]; sent: SeriesPoint[]; revenue: SeriesPoint[] }
 }
-export type Account = { id: number; username: string; name: string; picture_url: string; followers?: number; active: boolean; token_expires_at: string | null; disconnected?: boolean }
+export type Account = { id: number; username: string; name: string; picture_url: string; followers?: number; active: boolean; token_expires_at: string | null; disconnected?: boolean; cargo?: boolean }
 export type TriggerKind = 'comment' | 'dm' | 'story_reply' | 'story_mention' | 'tg_start'
 export type FlowChannel = 'ig' | 'tg' | 'all'
 export type FlowSummary = {

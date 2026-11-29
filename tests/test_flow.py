@@ -2100,3 +2100,110 @@ def test_telegram_flows_and_broadcast_channel(client, monkeypatch):
         assert b.sent + b.failed == a["eligible"] and b.sent >= 2  # Business kontakti: ulanish yo'q — xato
     assert all(str(p.get("chat_id", "")).isdigit() for m, p in sent if m == "sendMessage")
     client.delete(f"/api/accounts/{acc}/tg-channel", headers=H)
+
+
+def test_cargo_module(client, monkeypatch):
+    """Kargo: sozlamalar, Excel/CSV import, trek/kod bo'yicha javob, AI kalkulyator va manzil, partiya statusi -> xabar."""
+    from app import cargo, services
+    from app.config import settings
+    _login(client, "a@b.tj", "newpass123")
+    acc = S["acc"]
+    sent = []
+
+    def fake_tg(token, method, **p):
+        sent.append((method, p))
+        return {"id": 45, "username": "cargo_bot", "first_name": "C"} if method == "getMe" else {"message_id": len(sent)}
+    monkeypatch.setattr(services, "_tg", fake_tg)
+    monkeypatch.setattr(settings, "APP_URL", "https://insta.test")
+    monkeypatch.setattr(cargo, "notify_async", lambda account_id, ids: cargo.notify(account_id, ids))
+    client.post(f"/api/accounts/{acc}/tg-channel", json={"bot_token": "45:C"}, headers=H)
+    secret = next(p for m, p in sent if m == "setWebhook")["secret_token"]
+    for f in client.get(f"/api/flows?account_id={acc}").json()["items"]:
+        client.put(f"/api/flows/{f['id']}", json={"active": False}, headers=H)
+
+    # sozlamalar
+    bad = client.put("/api/cargo/settings", json={"account_id": acc, "prefix": "ab1"}, headers=H).json()
+    assert bad["error"] == "cargo_prefix"
+    r = client.put("/api/cargo/settings", json={
+        "account_id": acc, "enabled": True, "prefix": "ds", "city": "Душанбе", "currency": "$",
+        "address": "广州市白云区 XX路 8号, {code}, 电话 138000",
+        "tariffs": [{"name": "Авиа", "per_kg": "9,5", "min_kg": 1, "days": "10–14"},
+                    {"name": "Авто", "per_kg": 3, "min_kg": 5, "days": "25–30"}]}, headers=H).json()
+    assert r["settings"]["prefix"] == "DS" and r["settings"]["tariffs"][0] == {
+        "id": "t1", "name": "Авиа", "per_kg": 9.5, "min_kg": 1.0, "days": "10–14"}
+    assert next(a for a in client.get("/api/me", headers=H).json()["accounts"] if a["id"] == acc)["cargo"] is True
+
+    # AI: kalkulyator va manzil teglari (mijoz kodi beriladi)
+    replies = iter([{"reply": "Hisob: [[calc:t2:3]]"}, {"reply": "Mana manzil [[cargo_address]]"}])
+    seen = {}
+
+    def fake_ai(db, system, h, **k):
+        seen["system"] = system
+        return json.dumps(next(replies)), None
+    monkeypatch.setattr(services, "ai_available", lambda db: True)
+    monkeypatch.setattr(services, "ai_chat_json", fake_ai)
+    client.put(f"/api/accounts/{acc}/integrations", json={"ai_enabled": True}, headers=H)
+
+    def tg(i, text, uid=9101):
+        u = {"id": uid, "is_bot": False, "first_name": "Karim"}
+        client.post(f"/tgc/{acc}", json={"update_id": i, "message": {"message_id": i, "from": u,
+                    "chat": {"id": uid, "type": "private"}, "text": text}},
+                    headers={"X-Telegram-Bot-Api-Secret-Token": secret})
+
+    def last(uid="9101"):
+        return [p["text"] for m, p in sent if m == "sendMessage" and p.get("chat_id") == uid][-1]
+    tg(1, "Avto bilan 3 kg qancha?")
+    assert '[[calc:t1:<kg>]]' not in seen["system"] and 'id "t2": Авто — 3 $/kg, min 5 kg' in seen["system"]
+    assert "Авто: 5 kg × 3 $ = 15 $" in last() or "Авто: 5 кг × 3 $ = 15 $" in last()
+    tg(2, "Qanday buyurtma qilaman?")
+    txt = last()
+    assert "DS-1001" in txt and "广州市白云区 XX路 8号, DS-1001" in txt and "[[" not in txt
+    with SessionLocal() as db:
+        karim = db.query(Contact).filter_by(account_id=acc, igsid="tg:9101").one()
+        assert karim.fields["cargo_code"] == "DS-1001"
+    client.put(f"/api/accounts/{acc}/integrations", json={"ai_enabled": False}, headers=H)
+
+    # import: 1-qadam (ustunlar), 2-qadam (import)
+    csv_data = "Трек номер;Код клиента;Вес кг\nYT1234567890;ds1001;2,3\nJT9876543210;DS-1001;1.8\nSF55555555555;DS-2000;4\n;;\n"
+    files = {"file": ("china.csv", csv_data.encode(), "text/csv")}
+    pre = client.post("/api/cargo/import", data={"account_id": acc}, files=files, headers=H).json()
+    assert pre["columns"] == ["Трек номер", "Код клиента", "Вес кг"] and pre["guess"] == {"track": 0, "code": 1, "weight": 2}
+    assert pre["rows"] == 3
+    res = client.post("/api/cargo/import", data={"account_id": acc, "mapping": json.dumps(pre["guess"]), "batch": "45",
+                                                 "status": "china"}, files=files, headers=H).json()
+    assert (res["created"], res["updated"]) == (3, 0) and res["stats"]["china"] == 3
+    assert res["batches"][0]["batch"] == "45" and res["batches"][0]["count"] == 3 and res["batches"][0]["weight"] == 8.1
+    again = client.post("/api/cargo/import", data={"account_id": acc, "mapping": json.dumps(pre["guess"]), "batch": "45",
+                                                   "status": "china"}, files=files, headers=H).json()
+    assert (again["created"], again["updated"]) == (0, 3)
+    xlsx_bad = client.post("/api/cargo/import", data={"account_id": acc},
+                           files={"file": ("a.xlsx", b"PKnotreally", "application/octet-stream")}, headers=H).json()
+    assert xlsx_bad["error"] == "bad_file"
+
+    # mijoz trek yoki kod yozadi -> bazadan javob (AI o'chiq bo'lsa ham)
+    tg(3, "Salom, yukim qayerda? yt1234567890")
+    txt = last()
+    assert "YT1234567890" in txt and "2.3" in txt and "45" in txt
+    tg(4, "DS-1001")
+    txt = last()
+    assert "YT1234567890" in txt and "JT9876543210" in txt and "SF55555555555" not in txt
+    tg(5, "AB12345678XY")  # topilmagan trek
+    assert "AB12345678XY" in last()
+
+    # partiya statusi -> egasiga bitta xabar (DS-2000 egasi yo'q — o'tkazib yuboriladi)
+    sent.clear()
+    r = client.post("/api/cargo/status", json={"account_id": acc, "batch": "45", "status": "arrived"}, headers=H).json()
+    assert r["changed"] == 3 and r["stats"]["arrived"] == 3
+    msgs = [p["text"] for m, p in sent if m == "sendMessage" and p.get("chat_id") == "9101"]
+    assert len(msgs) == 1 and "Душанбе" in msgs[0] and "4.1" in msgs[0]
+    sent.clear()
+    client.post("/api/cargo/status", json={"account_id": acc, "batch": "45", "status": "arrived"}, headers=H)
+    assert not [m for m, _ in sent if m == "sendMessage"]  # o'zgarmadi — qayta xabar yo'q
+
+    items = client.get(f"/api/cargo/parcels?account_id={acc}&q=ds-1001", headers=H).json()
+    assert items["total"] == 2 and items["items"][0]["contact"]["name"] == "Karim" and items["items"][0]["notified"]
+    pid = items["items"][0]["id"]
+    assert client.delete(f"/api/cargo/parcels/{pid}", headers=H).json()["ok"]
+    assert client.get(f"/api/cargo/parcels?account_id={acc}", headers=H).json()["total"] == 2
+    client.put("/api/cargo/settings", json={"account_id": acc, "enabled": False}, headers=H)
+    client.delete(f"/api/accounts/{acc}/tg-channel", headers=H)

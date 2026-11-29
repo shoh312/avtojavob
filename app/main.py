@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session
 from starlette.middleware.sessions import SessionMiddleware
 
 from . import instagram as ig
-from . import aimanager, catalog, channels, content, crm, health, mcp, reports, services, tgbot
+from . import aimanager, cargo, catalog, channels, content, crm, health, mcp, reports, services, tgbot
 from .config import settings
 from .db import get_db, init_db
 from .engine import contact_card as engine_contact_card
@@ -38,7 +38,7 @@ from .engine import (broadcast_audience, log_event, process_payload, record_mess
                      resubscribe_all, run_broadcast, run_due_jobs, run_due_reminders)
 from .flows import (CHANNELS as FLOW_CHANNELS, IG_ONLY_TRIGGERS, TEMPLATE_CHANNEL, blank_graph, build_template,
                     generate_system, list_templates, normalize_generated, trigger_of, validate_graph)
-from .models import (LANGS, SEND_KINDS, ApiToken, Broadcast, Contact, EventLog, Flow, IGAccount, Message, NodeStat, Note,
+from .models import (LANGS, SEND_KINDS, ApiToken, Broadcast, CargoParcel, Contact, EventLog, Flow, IGAccount, Message, NodeStat, Note,
                      AiUsage, ContentDraft, PlanGrant, Product, TeamTg, User, utcnow)
 from .plans import (PLANS, account_owner_active, TRIAL_DAYS, accounts_limit, content_limit, get_setting, is_active, plan_json, plans_public,
                     products_limit,
@@ -227,7 +227,7 @@ ONB_GOALS = {"comments", "sales", "leads", "broadcasts"}
 def account_json(a: IGAccount) -> dict:
     return {"id": a.id, "username": a.username, "name": a.name, "picture_url": a.picture_url,
             "followers": a.followers or 0, "active": a.active, "token_expires_at": iso(a.token_expires_at),
-            "disconnected": a.token_invalid_at is not None}
+            "disconnected": a.token_invalid_at is not None, "cargo": cargo.enabled(a)}
 
 
 def flow_summary(f: Flow) -> dict:
@@ -1493,7 +1493,7 @@ def _integrations_json(db: Session, acc: IGAccount) -> dict:
             "telegram": {"connected": bool(acc.tg_chat_id), "chat": acc.tg_chat_title,
                          "two_way": settings.APP_URL.startswith("https://"), "bot": acc.tg_bot_username or ""},
             "tg_notify_leads": acc.tg_notify_leads, "tg_notify_inbox": acc.tg_notify_inbox,
-            "tg_notify_all": acc.tg_notify_all, "tg_channel": channels.channel_json(acc),
+            "tg_notify_all": acc.tg_notify_all, "tg_channel": channels.channel_json(acc), "cargo": cargo.enabled(acc),
             "instagram": {"username": acc.username, "active": acc.active, "picture_url": acc.picture_url},
             "products": db.scalar(select(func.count(Product.id)).where(Product.account_id == acc.id)) or 0,
             "webhook_flows": [{"id": f.id, "name": f.name} for f in acc.flows if '"webhook"' in (f.graph_json or "")]}
@@ -1844,6 +1844,125 @@ def broadcasts_create(body: dict = Body(...), user: User = Depends(current_user)
     db.commit()
     threading.Thread(target=run_broadcast, args=(b.id,), daemon=True).start()
     return _broadcast_json(b)
+
+
+# ---------------------------------------------------------------- kargo moduli
+
+def _cargo_overview(db: Session, acc: IGAccount) -> dict:
+    stats = dict(db.execute(select(CargoParcel.status, func.count(CargoParcel.id)).where(
+        CargoParcel.account_id == acc.id).group_by(CargoParcel.status)).all())
+    rows = db.execute(select(CargoParcel.batch, CargoParcel.status, func.count(CargoParcel.id),
+                             func.coalesce(func.sum(CargoParcel.weight), 0), func.max(CargoParcel.status_at))
+                      .where(CargoParcel.account_id == acc.id, CargoParcel.batch != "")
+                      .group_by(CargoParcel.batch, CargoParcel.status)).all()
+    batches: dict[str, dict] = {}
+    for batch, status, n, kg, at in rows:
+        b = batches.setdefault(batch, {"batch": batch, "count": 0, "weight": 0.0, "statuses": {}, "updated_at": None})
+        b["count"] += n
+        b["weight"] = round(b["weight"] + float(kg or 0), 2)
+        b["statuses"][status] = n
+        if at and (not b["updated_at"] or iso(at) > b["updated_at"]):
+            b["updated_at"] = iso(at)
+    for b in batches.values():  # partiyaning asosiy statusi — eng ko'p posilkadagisi
+        b["status"] = max(b["statuses"].items(), key=lambda x: x[1])[0]
+    items = sorted(batches.values(), key=lambda b: b["updated_at"] or "", reverse=True)
+    return {"settings": cargo.settings(acc), "statuses": list(cargo.STATUSES),
+            "stats": {s: stats.get(s, 0) for s in cargo.STATUSES}, "batches": items[:100]}
+
+
+@app.get("/api/cargo")
+def cargo_get(account_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    return _cargo_overview(db, owned_account(db, user, account_id))
+
+
+@app.put("/api/cargo/settings")
+def cargo_settings(body: dict = Body(...), user: User = Depends(owner_user), db: Session = Depends(get_db)):
+    acc = owned_account(db, user, int(body.get("account_id") or 0))
+    res = cargo.save_settings(acc, body)
+    if isinstance(res, str):
+        err(res)
+    db.commit()
+    return _cargo_overview(db, acc)
+
+
+@app.get("/api/cargo/parcels")
+def cargo_parcels(account_id: int, q: str = "", status: str = "", batch: str = "", page: int = 1,
+                  user: User = Depends(current_user), db: Session = Depends(get_db)):
+    acc = owned_account(db, user, account_id)
+    stmt = select(CargoParcel).where(CargoParcel.account_id == acc.id)
+    if q.strip():
+        like = f"%{q.strip().upper()}%"
+        stmt = stmt.where(or_(CargoParcel.track.like(like), CargoParcel.client_code.like(like)))
+    if status in cargo.STATUSES:
+        stmt = stmt.where(CargoParcel.status == status)
+    if batch:
+        stmt = stmt.where(CargoParcel.batch == batch)
+    total = db.scalar(select(func.count()).select_from(stmt.subquery())) or 0
+    page = max(1, page)
+    rows = db.scalars(stmt.order_by(CargoParcel.id.desc()).offset((page - 1) * 50).limit(50)).all()
+    owners = {}
+    for code in {p.client_code for p in rows if p.client_code}:
+        c = cargo.contact_by_code(db, acc.id, code)
+        if c:
+            owners[code] = {"id": c.id, "name": c.name or (f"@{c.username}" if c.username else ""), "channel": c.channel}
+    return {"items": [cargo.parcel_json(p, owners.get(p.client_code)) for p in rows], "total": total, "per_page": 50}
+
+
+@app.post("/api/cargo/import")
+async def cargo_import(account_id: int = Form(...), file: UploadFile = File(...), mapping: str = Form(""),
+                       batch: str = Form(""), status: str = Form("china"), user: User = Depends(owner_user),
+                       db: Session = Depends(get_db)):
+    acc = owned_account(db, user, account_id)
+    data = await file.read(10 * 1024 * 1024 + 1)
+    if len(data) > 10 * 1024 * 1024:
+        err("file_too_large")
+    try:
+        rows = cargo.read_table(data, file.filename or "")
+    except ValueError:
+        err("bad_file")
+    if not mapping:  # 1-qadam: ustunlarni ko'rsatamiz va taxmin qilamiz
+        return {"columns": rows[0], "preview": rows[1:6], "rows": len(rows) - 1, "guess": cargo.guess(rows[0])}
+    try:
+        m = {k: int(v) for k, v in json.loads(mapping).items() if v is not None and str(v) != ""}
+    except (ValueError, TypeError, AttributeError):
+        err("bad_mapping")
+    if "track" not in m:
+        err("cargo_track_column")
+    if status not in cargo.STATUSES:
+        err("bad_status")
+    res = cargo.import_rows(db, acc, rows, m, batch.strip()[:40], status)
+    return {**res, **_cargo_overview(db, acc)}
+
+
+@app.post("/api/cargo/status")
+def cargo_status(body: dict = Body(...), user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Partiya yoki bitta posilka statusini o'zgartirish; o'zgarganlar egalariga xabar boradi."""
+    acc = owned_account(db, user, int(body.get("account_id") or 0))
+    status = str(body.get("status") or "")
+    if status not in cargo.STATUSES:
+        err("bad_status")
+    stmt = select(CargoParcel).where(CargoParcel.account_id == acc.id)
+    if body.get("parcel_id"):
+        stmt = stmt.where(CargoParcel.id == int(body["parcel_id"]))
+    elif str(body.get("batch") or "").strip():
+        stmt = stmt.where(CargoParcel.batch == str(body["batch"]).strip())
+    else:
+        err("bad_value")
+    changed = cargo.set_status(db, acc, db.scalars(stmt).all(), status)
+    if body.get("notify", True) and is_active(user.workspace):
+        cargo.notify_async(acc.id, changed)
+    return {"changed": len(changed), **_cargo_overview(db, acc)}
+
+
+@app.delete("/api/cargo/parcels/{parcel_id}")
+def cargo_parcel_delete(parcel_id: int, user: User = Depends(owner_user), db: Session = Depends(get_db)):
+    p = db.get(CargoParcel, parcel_id)
+    if not p:
+        err("not_found", 404)
+    owned_account(db, user, p.account_id)
+    db.delete(p)
+    db.commit()
+    return {"ok": True}
 
 
 # ---------------------------------------------------------------- mahsulot katalogi

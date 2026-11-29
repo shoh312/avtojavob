@@ -18,7 +18,7 @@ from datetime import timedelta
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from . import catalog, channels, crm, services
+from . import cargo, catalog, channels, crm, services
 from . import instagram as ig
 from .models import Contact, IGAccount, Message, User, utcnow
 
@@ -90,6 +90,7 @@ Rules:
     out += f"\n\nBusiness information and instructions (written by the owner):\n{cfg.prompt.strip() or '(none)'}"
     if cat:
         out += "\n\nProduct catalog:\n" + cat
+    out += cargo.ai_block(account)
     out += f"\n\nKnown customer details: {known}"
     out += '\n\nReturn ONLY JSON: {"reply": "...", "stage": null, "note": null, "handoff": false, ' \
            '"fields": {"name": null, "phone": null, "email": null}}'
@@ -186,6 +187,7 @@ def _apply(db: Session, cfg: Cfg, account: IGAccount, contact: Contact, data: di
     from .engine import contact_card, contact_lang, log_event, notify_telegram, record_message  # sikl importdan qochish
 
     reply, ids = catalog.split_tags(str(data.get("reply") or ""))
+    reply = cargo.render(db, account, contact, reply, contact_lang(db, contact))
     products = catalog.active_products(db, account.id)
     chosen = [p for pid in ids for p in products if p.id == pid]
     if not reply and not chosen:
@@ -301,6 +303,8 @@ def simulate(db: Session, account: IGAccount, history: list[dict], stage_id: str
     if not data:
         return None
     reply_text, ids = catalog.split_tags(str(data.get("reply") or ""))
+    reply_text = cargo.render(db, account, None, reply_text, services.LANG_CODES.get(services.conversation_lang(
+        [m["content"] for m in history if m.get("role") == "user"]) or "", None))
     products = catalog.active_products(db, account.id)
     target = None
     note = ""
