@@ -2253,6 +2253,11 @@ def test_cargo_clients(client, monkeypatch):
 
     csv_data = "Код;ФИО;Телефон\nKG-0500;Зарина;+992 93 500 00 05\nkg501;Бахром;935000006\n"
     files = {"file": ("old.csv", csv_data.encode(), "text/csv")}
+    wrong = client.post("/api/cargo/import", data={"account_id": acc}, files=files, headers=H).json()
+    assert wrong["looks_clients"] is True  # mijozlar fayli posilka importiga tashlandi
+    bad = client.post("/api/cargo/import", data={"account_id": acc, "mapping": json.dumps({"track": 1, "code": 0})},
+                      files=files, headers=H).json()
+    assert bad["error"] == "cargo_not_tracks"
     pre = client.post("/api/cargo/import", data={"account_id": acc, "kind": "clients"}, files=files, headers=H).json()
     assert pre["guess"] == {"code": 0, "name": 1, "phone": 2}
     r = client.post("/api/cargo/import", data={"account_id": acc, "kind": "clients", "mapping": json.dumps(pre["guess"])},

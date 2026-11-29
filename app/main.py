@@ -1955,7 +1955,11 @@ async def cargo_import(account_id: int = Form(...), file: UploadFile = File(...)
     kind = "clients" if kind == "clients" else "parcels"
     if not mapping:  # 1-qadam: ustunlarni ko'rsatamiz va taxmin qilamiz
         keys = ("code", "name", "phone") if kind == "clients" else ("track", "code", "weight")
-        return {"columns": rows[0], "preview": rows[1:6], "rows": len(rows) - 1, "guess": cargo.guess(rows[0], keys)}
+        g = cargo.guess(rows[0], keys)
+        # posilka importiga mijozlar fayli tashlandi (trek ustuni yo'q, ism/telefon bor) — ogohlantiramiz
+        cl = cargo.guess(rows[0], ("name", "phone"))
+        looks_clients = kind == "parcels" and "track" not in g and len(cl) == 2
+        return {"columns": rows[0], "preview": rows[1:6], "rows": len(rows) - 1, "guess": g, "looks_clients": looks_clients}
     try:
         m = {k: int(v) for k, v in json.loads(mapping).items() if v is not None and str(v) != ""}
     except (ValueError, TypeError, AttributeError):
@@ -1966,6 +1970,8 @@ async def cargo_import(account_id: int = Form(...), file: UploadFile = File(...)
         return {**cargo.import_clients(db, acc, rows, m), **_cargo_overview(db, acc)}
     if "track" not in m:
         err("cargo_track_column")
+    if not cargo.looks_like_tracks(rows, m["track"]):
+        err("cargo_not_tracks")
     if status not in cargo.STATUSES:
         err("bad_status")
     res = cargo.import_rows(db, acc, rows, m, batch.strip()[:40], status)

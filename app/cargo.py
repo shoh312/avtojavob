@@ -338,6 +338,16 @@ def guess(header: list[str], keys: tuple = ("track", "code", "weight")) -> dict:
     return out
 
 
+TRACK_RE = re.compile(r"[A-Z0-9][A-Z0-9-]{4,63}")
+
+
+def looks_like_tracks(rows: list[list[str]], i: int | None) -> bool:
+    """Tanlangan ustunda trek raqamlari bormi (kamida yarmi: lotin harf/raqam, 8+ belgi, raqamli)."""
+    vals = [re.sub(r"\s+", "", r[i]).upper() for r in rows[1:51] if i is not None and i < len(r) and r[i].strip()]
+    good = [v for v in vals if TRACK_RE.fullmatch(v) and len(v) >= 8 and re.search(r"\d{4}", v)]
+    return bool(vals) and len(good) * 2 >= len(vals)
+
+
 def import_rows(db: Session, account: IGAccount, rows: list[list[str]], mapping: dict, batch: str, status: str) -> dict:
     ti, ci, wi = mapping.get("track"), mapping.get("code"), mapping.get("weight")
     existing = {p.track: p for p in db.scalars(select(CargoParcel).where(CargoParcel.account_id == account.id))}
@@ -346,7 +356,7 @@ def import_rows(db: Session, account: IGAccount, rows: list[list[str]], mapping:
     now = utcnow()
     for r in rows[1:]:
         track = re.sub(r"\s+", "", cell(r, ti)).upper()[:64]
-        if len(track) < 5:
+        if len(track) < 5 or not TRACK_RE.fullmatch(track):  # ism, telefon va h.k. trek emas
             skipped += 1
             continue
         code = norm_code(account, cell(r, ci))

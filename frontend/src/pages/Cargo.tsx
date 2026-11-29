@@ -14,7 +14,7 @@ type Batch = { batch: string; count: number; weight: number; status: Status; sta
 export type Overview = { settings: CargoSettings; statuses: Status[]; stats: Record<Status, number>; weights?: Record<Status, number>; batches: Batch[] }
 export type Parcel = { id: number; track: string; code: string; weight: number | null; batch: string; status: Status; status_at: string | null
   notified: boolean; contact: { id: number; name: string; channel: string } | null }
-type Preview = { columns: string[]; preview: string[][]; rows: number; guess: { track?: number; code?: number; weight?: number } }
+type Preview = { columns: string[]; preview: string[][]; rows: number; guess: Partial<Record<'track' | 'code' | 'weight' | 'name' | 'phone', number>>; looks_clients?: boolean }
 
 export const STATUSES: Status[] = ['china', 'transit', 'arrived', 'delivered']
 export const META: Record<Status, { icon: typeof Truck; tone: string; bar: string }> = {
@@ -104,7 +104,8 @@ function SettingsModal({ accountId, s, onClose, onSaved }: { accountId: number; 
   )
 }
 
-export function ImportModal({ accountId, onClose, onDone, kind = 'parcels' }: { accountId: number; onClose: () => void; onDone: (o: Overview) => void; kind?: 'parcels' | 'clients' }) {
+export function ImportModal({ accountId, onClose, onDone, kind: initialKind = 'parcels' }: { accountId: number; onClose: () => void; onDone: (o: Overview) => void; kind?: 'parcels' | 'clients' }) {
+  const [kind, setKind] = useState(initialKind)
   const cols = kind === 'clients' ? (['code', 'name', 'phone'] as const) : (['track', 'code', 'weight'] as const)
   const need = kind === 'clients' ? 'code' : 'track'
   const { t } = useI18n()
@@ -125,10 +126,10 @@ export function ImportModal({ accountId, onClose, onDone, kind = 'parcels' }: { 
     Object.entries(extra).forEach(([k, v]) => fd.append(k, v))
     return fd
   }
-  const pick = async (f: File) => {
+  const pick = async (f: File, k = kind) => {
     setFile(f); setBusy(true)
     try {
-      const fd = new FormData(); fd.append('account_id', String(accountId)); fd.append('file', f); fd.append('kind', kind)
+      const fd = new FormData(); fd.append('account_id', String(accountId)); fd.append('file', f); fd.append('kind', k)
       const p = await api.post<Preview>('/api/cargo/import', fd)
       setPre(p); setMap(p.guess)
     } catch (e) { fail(e); setFile(null) } finally { setBusy(false) }
@@ -161,6 +162,12 @@ export function ImportModal({ accountId, onClose, onDone, kind = 'parcels' }: { 
         </button>
       ) : (
         <div className="space-y-5">
+          {pre.looks_clients && kind === 'parcels' && (
+            <div className="flex flex-col gap-2.5 rounded-xl bg-amber-50 px-4 py-3 text-[13px] text-amber-900 sm:flex-row sm:items-center">
+              <span className="flex-1">{t('cargo.looks_clients')}</span>
+              <Button size="sm" variant="secondary" onClick={() => { setKind('clients'); pick(file!, 'clients') }}>{t('cargo.as_clients')}</Button>
+            </div>
+          )}
           <div className="flex items-center gap-2 text-[13px] text-ink-3"><FileSpreadsheet className="h-4 w-4 text-emerald-600" /><b className="text-ink">{file?.name}</b> · {t('cargo.rows', { n: pre.rows })}</div>
           <div className="scrollbar-thin overflow-x-auto rounded-xl border border-line">
             <table className="w-full text-[12px]">
