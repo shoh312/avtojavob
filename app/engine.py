@@ -203,6 +203,8 @@ def capture_lead(db: Session, account: IGAccount, contact: Contact, text: str) -
     contact.fields = fields
     db.commit()
     log_event(db, account, contact, "answer", text, ", ".join(f"{k} = {v}" for k, v in found.items()))
+    if found.get("phone"):
+        cargo.link_by_phone(db, account, contact)
     if not contact.stage:
         crm.set_stage(db, contact, crm.get_stages(account)[0]["id"], "⚡ Direct")
     if account.tg_notify_leads and account.tg_chat_id:

@@ -2134,7 +2134,8 @@ def test_cargo_module(client, monkeypatch):
     assert next(a for a in client.get("/api/me", headers=H).json()["accounts"] if a["id"] == acc)["cargo"] is True
 
     # AI: kalkulyator va manzil teglari (mijoz kodi beriladi)
-    replies = iter([{"reply": "Hisob: [[calc:t2:3]]"}, {"reply": "Mana manzil [[cargo_address]]"}])
+    replies = iter([{"reply": "Hisob: [[calc:t2:3]]"}, {"reply": "Mana manzil [[cargo_address]]"},
+                    {"reply": "Rahmat! [[cargo_address]]", "fields": {"name": "Karim"}}])
     seen = {}
 
     def fake_ai(db, system, h, **k):
@@ -2155,7 +2156,10 @@ def test_cargo_module(client, monkeypatch):
     tg(1, "Avto bilan 3 kg qancha?")
     assert '[[calc:t1:<kg>]]' not in seen["system"] and 'id "t2": Авто — 3 $/kg, min 5 kg' in seen["system"]
     assert "Авто: 5 kg × 3 $ = 15 $" in last() or "Авто: 5 кг × 3 $ = 15 $" in last()
-    tg(2, "Qanday buyurtma qilaman?")
+    tg(2, "Qanday buyurtma qilaman?")  # telefon yo'q — avval ro'yxatdan o'tish
+    reg = [p for m, p in sent if m == "sendMessage" and p.get("chat_id") == "9101"][-1]
+    assert "DS-" not in reg["text"] and reg["reply_markup"]["keyboard"][0][0]["request_contact"] is True
+    tg(21, "Karim +992 90 111 22 33")
     txt = last()
     assert "DS-1001" in txt and "广州市白云区 XX路 8号, DS-1001" in txt and "[[" not in txt
     with SessionLocal() as db:
@@ -2183,7 +2187,7 @@ def test_cargo_module(client, monkeypatch):
     # mijoz trek yoki kod yozadi -> bazadan javob (AI o'chiq bo'lsa ham)
     tg(30, "SF55555555555")  # faqat raqamli trek telefon deb saqlanmasin
     with SessionLocal() as db:
-        assert "phone" not in db.query(Contact).filter_by(account_id=acc, igsid="tg:9101").one().fields
+        assert db.query(Contact).filter_by(account_id=acc, igsid="tg:9101").one().fields["phone"] == "+992 90 111 22 33"
     tg(3, "Salom, yukim qayerda? yt1234567890")
     txt = last()
     assert "YT1234567890" in txt and "2.3" in txt and "45" in txt
@@ -2231,3 +2235,52 @@ def test_phone_and_big_catalog():
     big.append(SimpleNamespace(id=99, name="Python kursi", price="1200 TJS", description="2 oylik, mentor bilan"))
     txt = catalog.catalog_text(big, "python kurslari haqida ayting")
     assert txt.count("uzun tavsif") == 0 and "Python kursi — 1200 TJS: 2 oylik, mentor bilan" in txt and "[id 7] Mahsulot7 — 10$" in txt
+
+
+def test_cargo_clients(client, monkeypatch):
+    """Kargo mijozlari: eski mijozlarni import, telefon bo'yicha tanish, qo'lda qo'shish, ro'yxat."""
+    from app import services
+    from app.config import settings
+    _login(client, "a@b.tj", "newpass123")
+    acc = S["acc"]
+    sent = []
+    monkeypatch.setattr(services, "_tg", lambda token, method, **p: sent.append((method, p)) or (
+        {"id": 46, "username": "cl_bot", "first_name": "C"} if method == "getMe" else {"message_id": 1}))
+    monkeypatch.setattr(settings, "APP_URL", "https://insta.test")
+    client.post(f"/api/accounts/{acc}/tg-channel", json={"bot_token": "46:C"}, headers=H)
+    secret = next(p for m, p in sent if m == "setWebhook")["secret_token"]
+    client.put("/api/cargo/settings", json={"account_id": acc, "enabled": True, "prefix": "KG", "address": "Guangzhou {code}"}, headers=H)
+
+    csv_data = "Код;ФИО;Телефон\nKG-0500;Зарина;+992 93 500 00 05\nkg501;Бахром;935000006\n"
+    files = {"file": ("old.csv", csv_data.encode(), "text/csv")}
+    pre = client.post("/api/cargo/import", data={"account_id": acc, "kind": "clients"}, files=files, headers=H).json()
+    assert pre["guess"] == {"code": 0, "name": 1, "phone": 2}
+    r = client.post("/api/cargo/import", data={"account_id": acc, "kind": "clients", "mapping": json.dumps(pre["guess"])},
+                    files=files, headers=H).json()
+    assert r["created"] == 2 and r["settings"]["next"] >= 502
+    nxt = r["settings"]["next"]
+    lst = client.get(f"/api/cargo/clients?account_id={acc}", headers=H).json()
+    assert {c["code"] for c in lst["items"]} >= {"KG-0500", "KG-501"}
+    assert client.get(f"/api/cargo/clients?account_id={acc}&q=935000006", headers=H).json()["items"][0]["name"] == "Бахром"
+
+    # eski mijoz botga raqamini yuboradi -> kod unga o'tadi (yangi kod berilmaydi)
+    client.put(f"/api/accounts/{acc}/integrations", json={"ai_enabled": False}, headers=H)
+    u = {"id": 9301, "is_bot": False, "first_name": "Bahrom"}
+    client.post(f"/tgc/{acc}", json={"update_id": 1, "message": {"message_id": 1, "from": u, "chat": {"id": 9301, "type": "private"},
+                "contact": {"phone_number": "992935000006", "first_name": "Bahrom", "user_id": 9301}}},
+                headers={"X-Telegram-Bot-Api-Secret-Token": secret})
+    with SessionLocal() as db:
+        c = db.query(Contact).filter_by(account_id=acc, igsid="tg:9301").one()
+        assert c.fields["cargo_code"] == "KG-501"
+        assert not [x for x in db.query(Contact).filter_by(account_id=acc) if x.igsid.startswith("manual:")
+                    and x.fields.get("cargo_code") == "KG-501"]
+
+    # qo'lda qo'shish
+    bad = client.post("/api/cargo/clients", json={"account_id": acc, "name": "X", "phone": "12"}, headers=H).json()
+    assert bad["error"] == "cargo_client"
+    dup = client.post("/api/cargo/clients", json={"account_id": acc, "name": "Y", "phone": "+992935000005"}, headers=H).json()
+    assert dup["error"] == "cargo_phone_taken"
+    r = client.post("/api/cargo/clients", json={"account_id": acc, "name": "Сино", "phone": "+992 90 777 77 77"}, headers=H).json()
+    assert r["code"] == f"KG-{nxt}"
+    client.put("/api/cargo/settings", json={"account_id": acc, "enabled": False}, headers=H)
+    client.delete(f"/api/accounts/{acc}/tg-channel", headers=H)

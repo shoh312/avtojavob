@@ -46,6 +46,13 @@ TXT = {
              "tj": "🔑 Рамзи шумо: {code} — дар ҳар фармоиш ба суроға илова кунед.",
              "en": "🔑 Your code: {code} — add it to the address in every order."},
 }
+TXT.update({
+    "new_client": {"uz": "Yangi kargo mijoz", "ru": "Новый клиент карго", "tj": "Мизоҷи нави карго", "en": "New cargo client"},
+    "need_reg": {"uz": "📝 Kod olish uchun ismingiz va telefon raqamingizni yuboring.",
+                 "ru": "📝 Чтобы получить код, отправьте ваше имя и номер телефона.",
+                 "tj": "📝 Барои гирифтани рамз ном ва рақами телефони худро фиристед.",
+                 "en": "📝 To get your code, please send your name and phone number."},
+})
 DEFAULTS = {"enabled": False, "prefix": "CF", "next": 1001, "address": "", "city": "Душанбе", "currency": "$",
             "tariffs": []}
 CALC_TAG = re.compile(r"\[\[\s*calc\s*:\s*([\w-]+)\s*:\s*([\d.,]+)\s*\]\]", re.I)
@@ -129,8 +136,45 @@ def contact_by_code(db: Session, account_id: int, code: str) -> Contact | None:
                                            Contact.fields_json.like(_code_like(code.upper()))).limit(1))
 
 
+def phone_key(phone: str) -> str:
+    """Telefonni solishtirish uchun: oxirgi 9 raqam (+992 / 992 / 0 farqi muhim emas)."""
+    d = re.sub(r"\D", "", phone or "")
+    return d[-9:] if len(d) >= 9 else ""
+
+
+def _coded(db: Session, account_id: int):
+    return db.scalars(select(Contact).where(Contact.account_id == account_id,
+                                            Contact.fields_json.like('%"cargo_code": "%'))).all()
+
+
+def link_by_phone(db: Session, account: IGAccount, contact: Contact) -> str:
+    """Eski mijoz: telefoni import qilingan mijozga mos kelsa — uning kodi shu kontaktga o'tadi. -> kod yoki ''."""
+    if contact.fields.get("cargo_code") or not account.cargo_json or not enabled(account):
+        return str(contact.fields.get("cargo_code") or "")
+    key = phone_key(contact.fields.get("phone") or "")
+    if not key:
+        return ""
+    other = next((c for c in _coded(db, account.id)
+                  if c.id != contact.id and phone_key(c.fields.get("phone") or "") == key), None)
+    if not other:
+        return ""
+    code = other.fields["cargo_code"]
+    of = other.fields
+    of.pop("cargo_code", None)
+    other.fields = of
+    fields = contact.fields
+    fields["cargo_code"] = code
+    contact.fields = fields
+    if not contact.name and other.name:
+        contact.name = other.name
+    if other.igsid.startswith("manual:") and not other.last_message_at:
+        db.delete(other)  # qo'lda/import bilan kiritilgan nusxa — endi haqiqiy chat bilan bog'landi
+    db.commit()
+    return code
+
+
 def assign_code(db: Session, account: IGAccount, contact: Contact) -> str:
-    code = str(contact.fields.get("cargo_code") or "")
+    code = str(contact.fields.get("cargo_code") or "") or link_by_phone(db, account, contact)
     if code:
         return code
     s = settings(account)
@@ -160,7 +204,11 @@ def ai_block(account: IGAccount) -> str:
             "- When the customer gives a weight, NEVER calculate yourself: add the tag [[calc:<tariff id>:<kg>]] "
             "(e.g. [[calc:t1:5]]) — the exact price is inserted automatically. If the delivery type is unclear, ask.\n"
             "- When they ask how to order, the China warehouse address or their client code, add [[cargo_address]] — "
-            "their personal code and the address are inserted automatically.\n"
+            "their personal code and the address are inserted automatically. Registration: if the customer's name or "
+            "phone is not in «Known customer details», FIRST ask for them in one short message (no tag); after they "
+            "send them, add [[cargo_address]].\n"
+            "- An existing customer who already has a code but it's not in «Known customer details»: ask for the phone "
+            "number they registered with — the system finds the code automatically.\n"
             "- If they ask where their parcel is: ask for the track number or client code (the system answers by itself).")
 
 
@@ -179,8 +227,16 @@ def render(db: Session, account: IGAccount, contact: Contact | None, text: str, 
         return text
     s = settings(account)
     text = CALC_TAG.sub(lambda m: "\n" + calc(s, m.group(1), num(m.group(2)) or 0, lang) + "\n", text)
+    if ADDR_TAG.search(text) and contact is not None and not contact.fields.get("cargo_code") \
+            and not contact.fields.get("phone"):
+        # ro'yxatdan o'tish: kod berishdan oldin ism va telefon kerak
+        text = ADDR_TAG.sub("", text).strip() + "\n\n" + t("need_reg", lang)
     if ADDR_TAG.search(text):
+        new = contact is not None and not contact.fields.get("cargo_code")
         code = assign_code(db, account, contact) if contact is not None else f"{s['prefix']}-XXXX"
+        if new and contact.fields.get("cargo_code"):
+            from .engine import contact_card, notify_telegram
+            notify_telegram(db, account, contact_card(contact, f"🆕 {t('new_client', None)}: {code}"), contact)
         address = (s.get("address") or "").replace("{code}", code)
         block = f"\n{t('address', lang)}\n{address}\n\n{t('code', lang, code=code)}\n" if address else \
             f"\n{t('code', lang, code=code)}\n"
@@ -265,13 +321,15 @@ def read_table(data: bytes, filename: str) -> list[list[str]]:
 
 
 GUESS = {"track": ("трек", "track", "tracking", "快递单号", "单号", "运单"),
-         "code": ("код", "code", "клиент", "client", "唛头", "客户"),
-         "weight": ("вес", "weight", "kg", "кг", "重量")}
+         "code": ("код", "code", "клиент", "client", "唛头", "客户", "kod"),
+         "weight": ("вес", "weight", "kg", "кг", "重量"),
+         "name": ("фио", "имя", "name", "ism", "ном", "姓名"),
+         "phone": ("тел", "phone", "номер", "telefon", "рақам", "raqam", "电话")}
 
 
-def guess(header: list[str]) -> dict:
+def guess(header: list[str], keys: tuple = ("track", "code", "weight")) -> dict:
     out = {}
-    for key, words in GUESS.items():
+    for key, words in ((k, GUESS[k]) for k in keys):
         for i, h in enumerate(header):
             if i not in out.values() and any(w in h.lower() for w in words):
                 out[key] = i
@@ -310,6 +368,68 @@ def import_rows(db: Session, account: IGAccount, rows: list[list[str]], mapping:
             p.status, p.status_at = status, now
     db.commit()
     return {"created": created, "updated": updated, "skipped": skipped}
+
+
+def import_clients(db: Session, account: IGAccount, rows: list[list[str]], mapping: dict) -> dict:
+    """Eski mijozlar (kod, ism, telefon): bor kod — yangilanadi, yo'q — qo'lda kiritilgan kontakt sifatida qo'shiladi."""
+    import secrets as _secrets
+    ci, ni, pi = mapping.get("code"), mapping.get("name"), mapping.get("phone")
+    cell = lambda r, i: r[i].strip() if i is not None and 0 <= i < len(r) else ""  # noqa: E731
+    by_code = {c.fields.get("cargo_code"): c for c in _coded(db, account.id)}
+    created = updated = skipped = 0
+    s = settings(account)
+    top = int(s.get("next") or 1001)
+    for r in rows[1:]:
+        code = norm_code(account, cell(r, ci))
+        if not code:
+            skipped += 1
+            continue
+        name, phone = cell(r, ni)[:120], cell(r, pi)[:40]
+        c = by_code.get(code)
+        if c is None:
+            c = Contact(account_id=account.id, igsid=f"manual:{_secrets.token_hex(8)}", name=name)
+            db.add(c)
+            by_code[code] = c
+            created += 1
+        else:
+            updated += 1
+        fields = c.fields
+        fields["cargo_code"] = code
+        if phone:
+            fields["phone"] = phone
+        if name:
+            fields.setdefault("name", name)
+            c.name = c.name or name
+        c.fields = fields
+        m = re.fullmatch(rf"{re.escape(s['prefix'])}-(\d+)", code)
+        if m:
+            top = max(top, int(m.group(1)) + 1)  # yangi kodlar eski kodlar bilan to'qnashmasin
+    s["next"] = top
+    account.cargo_json = json.dumps(s, ensure_ascii=False)
+    db.commit()
+    return {"created": created, "updated": updated, "skipped": skipped}
+
+
+def clients(db: Session, account: IGAccount, q: str = "", offset: int = 0, limit: int = 50) -> dict:
+    rows = sorted(_coded(db, account.id), key=lambda c: c.id, reverse=True)
+    if q.strip():
+        ql, key = q.strip().lower(), phone_key(q)
+        rows = [c for c in rows if ql in (c.name or "").lower() or ql in str(c.fields.get("cargo_code", "")).lower()
+                or (key and phone_key(c.fields.get("phone") or "") == key) or ql in (c.username or "").lower()]
+    page = rows[max(0, offset):max(0, offset) + max(1, min(limit, 100))]
+    codes = [c.fields["cargo_code"] for c in page]
+    counts: dict = defaultdict(lambda: {"total": 0, "arrived": 0})
+    if codes:
+        from sqlalchemy import func
+        for code, status, n in db.execute(select(CargoParcel.client_code, CargoParcel.status, func.count(CargoParcel.id))
+                                          .where(CargoParcel.account_id == account.id, CargoParcel.client_code.in_(codes))
+                                          .group_by(CargoParcel.client_code, CargoParcel.status)):
+            counts[code]["total"] += n
+            if status == "arrived":
+                counts[code]["arrived"] += n
+    return {"total": len(rows), "items": [{
+        "id": c.id, "code": c.fields["cargo_code"], "name": c.name or (f"@{c.username}" if c.username else ""),
+        "phone": c.fields.get("phone") or "", "channel": c.channel, **counts[c.fields["cargo_code"]]} for c in page]}
 
 
 # ---------------------------------------------------------------- statuslar va xabarlar

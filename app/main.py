@@ -1941,7 +1941,8 @@ def cargo_parcels(account_id: int, q: str = "", status: str = "", batch: str = "
 
 @app.post("/api/cargo/import")
 async def cargo_import(account_id: int = Form(...), file: UploadFile = File(...), mapping: str = Form(""),
-                       batch: str = Form(""), status: str = Form("china"), user: User = Depends(owner_user),
+                       batch: str = Form(""), status: str = Form("china"), kind: str = Form("parcels"),
+                       user: User = Depends(owner_user),
                        db: Session = Depends(get_db)):
     acc = owned_account(db, user, account_id)
     data = await file.read(10 * 1024 * 1024 + 1)
@@ -1951,18 +1952,51 @@ async def cargo_import(account_id: int = Form(...), file: UploadFile = File(...)
         rows = cargo.read_table(data, file.filename or "")
     except ValueError:
         err("bad_file")
+    kind = "clients" if kind == "clients" else "parcels"
     if not mapping:  # 1-qadam: ustunlarni ko'rsatamiz va taxmin qilamiz
-        return {"columns": rows[0], "preview": rows[1:6], "rows": len(rows) - 1, "guess": cargo.guess(rows[0])}
+        keys = ("code", "name", "phone") if kind == "clients" else ("track", "code", "weight")
+        return {"columns": rows[0], "preview": rows[1:6], "rows": len(rows) - 1, "guess": cargo.guess(rows[0], keys)}
     try:
         m = {k: int(v) for k, v in json.loads(mapping).items() if v is not None and str(v) != ""}
     except (ValueError, TypeError, AttributeError):
         err("bad_mapping")
+    if kind == "clients":
+        if "code" not in m:
+            err("cargo_code_column")
+        return {**cargo.import_clients(db, acc, rows, m), **_cargo_overview(db, acc)}
     if "track" not in m:
         err("cargo_track_column")
     if status not in cargo.STATUSES:
         err("bad_status")
     res = cargo.import_rows(db, acc, rows, m, batch.strip()[:40], status)
     return {**res, **_cargo_overview(db, acc)}
+
+
+@app.get("/api/cargo/clients")
+def cargo_clients(account_id: int, q: str = "", offset: int = 0, limit: int = 50, user: User = Depends(current_user),
+                  db: Session = Depends(get_db)):
+    return cargo.clients(db, owned_account(db, user, account_id), q, offset, limit)
+
+
+@app.post("/api/cargo/clients")
+def cargo_client_add(body: dict = Body(...), user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Ofisga o'zi kelgan mijozni qo'lda qo'shish: ism + telefon -> yangi kod (yoki ko'rsatilgan kod)."""
+    acc = owned_account(db, user, int(body.get("account_id") or 0))
+    name, phone = str(body.get("name") or "").strip()[:120], str(body.get("phone") or "").strip()[:40]
+    if not name or not crm.plausible_phone(phone):
+        err("cargo_client")
+    key = cargo.phone_key(phone)
+    if any(cargo.phone_key(c.fields.get("phone") or "") == key for c in cargo._coded(db, acc.id)):
+        err("cargo_phone_taken")
+    code = cargo.norm_code(acc, str(body.get("code") or "")) if body.get("code") else ""
+    if code and cargo.contact_by_code(db, acc.id, code):
+        err("cargo_code_taken")
+    c = Contact(account_id=acc.id, igsid=f"manual:{secrets.token_hex(8)}", name=name)
+    c.fields = {"name": name, "phone": phone, **({"cargo_code": code} if code else {})}
+    db.add(c)
+    db.commit()
+    code = cargo.assign_code(db, acc, c) if not code else code
+    return {"code": code, **cargo.clients(db, acc, "", 0, 50)}
 
 
 @app.post("/api/cargo/status")

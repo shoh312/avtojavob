@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowRight, BellRing, Boxes, CheckCircle2, ChevronDown, Copy, Factory, FileSpreadsheet, Instagram, MapPin, Package, Plus, Search, Send, Settings2, Trash2, Truck, Upload, X } from 'lucide-react'
+import { ArrowRight, BellRing, Boxes, CheckCircle2, ChevronDown, Copy, Factory, FileSpreadsheet, Instagram, MapPin, Package, Plus, Search, Send, Settings2, Trash2, Truck, Upload, UsersRound, X } from 'lucide-react'
 import { api, ApiError } from '../api'
 import { useAuth } from '../auth'
 import { useI18n, useTimeAgo, type TKey } from '../i18n'
@@ -11,7 +11,7 @@ export type Status = 'china' | 'transit' | 'arrived' | 'delivered'
 type Tariff = { id?: string; name: string; per_kg: number | string; min_kg: number | string; days: string }
 type CargoSettings = { enabled: boolean; prefix: string; address: string; city: string; currency: string; tariffs: Tariff[] }
 type Batch = { batch: string; count: number; weight: number; status: Status; statuses: Record<string, number>; updated_at: string | null }
-type Overview = { settings: CargoSettings; statuses: Status[]; stats: Record<Status, number>; weights?: Record<Status, number>; batches: Batch[] }
+export type Overview = { settings: CargoSettings; statuses: Status[]; stats: Record<Status, number>; weights?: Record<Status, number>; batches: Batch[] }
 export type Parcel = { id: number; track: string; code: string; weight: number | null; batch: string; status: Status; status_at: string | null
   notified: boolean; contact: { id: number; name: string; channel: string } | null }
 type Preview = { columns: string[]; preview: string[][]; rows: number; guess: { track?: number; code?: number; weight?: number } }
@@ -104,14 +104,16 @@ function SettingsModal({ accountId, s, onClose, onSaved }: { accountId: number; 
   )
 }
 
-function ImportModal({ accountId, onClose, onDone }: { accountId: number; onClose: () => void; onDone: (o: Overview) => void }) {
+export function ImportModal({ accountId, onClose, onDone, kind = 'parcels' }: { accountId: number; onClose: () => void; onDone: (o: Overview) => void; kind?: 'parcels' | 'clients' }) {
+  const cols = kind === 'clients' ? (['code', 'name', 'phone'] as const) : (['track', 'code', 'weight'] as const)
+  const need = kind === 'clients' ? 'code' : 'track'
   const { t } = useI18n()
   const toast = useToast()
   const fail = useFail()
   const input = useRef<HTMLInputElement>(null)
   const [file, setFile] = useState<File | null>(null)
   const [pre, setPre] = useState<Preview | null>(null)
-  const [map, setMap] = useState<{ track?: number; code?: number; weight?: number }>({})
+  const [map, setMap] = useState<Partial<Record<'track' | 'code' | 'weight' | 'name' | 'phone', number>>>({})
   const [batch, setBatch] = useState('')
   const [status, setStatus] = useState<Status>('china')
   const [busy, setBusy] = useState(false)
@@ -119,13 +121,14 @@ function ImportModal({ accountId, onClose, onDone }: { accountId: number; onClos
     const fd = new FormData()
     fd.append('account_id', String(accountId))
     fd.append('file', file!)
+    fd.append('kind', kind)
     Object.entries(extra).forEach(([k, v]) => fd.append(k, v))
     return fd
   }
   const pick = async (f: File) => {
     setFile(f); setBusy(true)
     try {
-      const fd = new FormData(); fd.append('account_id', String(accountId)); fd.append('file', f)
+      const fd = new FormData(); fd.append('account_id', String(accountId)); fd.append('file', f); fd.append('kind', kind)
       const p = await api.post<Preview>('/api/cargo/import', fd)
       setPre(p); setMap(p.guess)
     } catch (e) { fail(e); setFile(null) } finally { setBusy(false) }
@@ -138,7 +141,7 @@ function ImportModal({ accountId, onClose, onDone }: { accountId: number; onClos
       onDone(r)
     } catch (e) { fail(e) } finally { setBusy(false) }
   }
-  const col = (key: 'track' | 'code' | 'weight') => (
+  const col = (key: 'track' | 'code' | 'weight' | 'name' | 'phone') => (
     <label key={key}><span className="label">{t(`cargo.col_${key}` as TKey)}</span>
       <select className="input" value={map[key] ?? ''} onChange={e => setMap({ ...map, [key]: e.target.value === '' ? undefined : Number(e.target.value) })}>
         <option value="">—</option>
@@ -147,14 +150,14 @@ function ImportModal({ accountId, onClose, onDone }: { accountId: number; onClos
     </label>
   )
   return (
-    <Modal open onClose={onClose} title={t('cargo.import')} wide>
+    <Modal open onClose={onClose} title={t(kind === 'clients' ? 'cargo.import_clients' : 'cargo.import')} wide>
       <input ref={input} type="file" accept=".xlsx,.csv" className="hidden" onChange={e => e.target.files?.[0] && pick(e.target.files[0])} />
       {!pre ? (
         <button onClick={() => input.current?.click()} disabled={busy}
           className="flex w-full flex-col items-center rounded-2xl border-2 border-dashed border-line px-6 py-10 text-center hover:border-brand-300 hover:bg-brand-50/30">
           {busy ? <Spinner /> : <FileSpreadsheet className="h-9 w-9 text-emerald-600" />}
           <span className="mt-3 text-[15px] font-bold">{t('cargo.import_pick')}</span>
-          <span className="mt-1 text-[12.5px] text-ink-3">{t('cargo.import_d')}</span>
+          <span className="mt-1 text-[12.5px] text-ink-3">{t(kind === 'clients' ? 'cargo.import_clients_d' : 'cargo.import_d')}</span>
         </button>
       ) : (
         <div className="space-y-5">
@@ -166,15 +169,15 @@ function ImportModal({ accountId, onClose, onDone }: { accountId: number; onClos
               <tbody>{pre.preview.map((r, i) => <tr key={i} className="border-t border-line">{pre.columns.map((_, j) => <td key={j} className="whitespace-nowrap px-2.5 py-1.5 font-mono">{r[j]}</td>)}</tr>)}</tbody>
             </table>
           </div>
-          <div className="grid grid-cols-3 gap-3">{(['track', 'code', 'weight'] as const).map(col)}</div>
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-3 gap-3">{cols.map(col)}</div>
+          {kind === 'parcels' && <div className="grid grid-cols-2 gap-3">
             <label><span className="label">{t('cargo.batch')}</span><input className="input" value={batch} placeholder="45" onChange={e => setBatch(e.target.value)} /></label>
             <label><span className="label">{t('cargo.status')}</span>
               <select className="input" value={status} onChange={e => setStatus(e.target.value as Status)}>
                 {STATUSES.map(s => <option key={s} value={s}>{t(`cargo.s.${s}` as TKey)}</option>)}
               </select></label>
-          </div>
-          <Button className="w-full" loading={busy} disabled={map.track === undefined} onClick={run}><Upload className="h-4 w-4" />{t('cargo.import_go', { n: pre.rows })}</Button>
+          </div>}
+          <Button className="w-full" loading={busy} disabled={map[need] === undefined} onClick={run}><Upload className="h-4 w-4" />{t(kind === 'clients' ? 'cargo.import_clients_go' : 'cargo.import_go', { n: pre.rows })}</Button>
         </div>
       )}
     </Modal>
@@ -276,6 +279,7 @@ export default function Cargo() {
           </div>
         </div>
         <div className="flex gap-2">
+          <Button variant="secondary" onClick={() => nav('/app/cargo/clients')}><UsersRound className="h-4 w-4" />{t('cargo.clients')}</Button>
           <Button variant="secondary" onClick={() => setModal('settings')}><Settings2 className="h-4 w-4" /><span className="hidden sm:inline">{t('cargo.settings')}</span></Button>
           <Button onClick={() => setModal('import')}><Upload className="h-4 w-4" />{t('cargo.import')}</Button>
         </div>

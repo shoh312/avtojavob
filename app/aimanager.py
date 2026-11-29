@@ -111,7 +111,8 @@ def _known(contact: Contact | None) -> str:
     if contact is None:
         return "none"
     f = contact.fields
-    pairs = (("name", contact.name or f.get("name")), ("phone", f.get("phone")), ("email", f.get("email")))
+    pairs = (("name", contact.name or f.get("name")), ("phone", f.get("phone")), ("email", f.get("email")),
+             ("cargo client code", f.get("cargo_code")))
     return ", ".join(f"{k}: {v}" for k, v in pairs if v) or "none"
 
 
@@ -182,6 +183,8 @@ def save_fields(db: Session, contact: Contact, raw) -> dict:
     if new:
         contact.fields = fields
         db.commit()
+        if new.get("phone"):
+            cargo.link_by_phone(db, contact.account, contact)
     return new
 
 
@@ -194,13 +197,13 @@ def _apply(db: Session, cfg: Cfg, account: IGAccount, contact: Contact, data: di
     from .engine import contact_card, contact_lang, log_event, notify_telegram, record_message  # sikl importdan qochish
 
     reply, ids = catalog.split_tags(str(data.get("reply") or ""))
-    reply = cargo.render(db, account, contact, reply, contact_lang(db, contact))
     products = catalog.active_products(db, account.id)
     chosen = [p for pid in ids for p in products if p.id == pid]
     if not reply and not chosen:
         return False
     # mijoz ma'lumotlari javobdan oldin saqlanadi (Telegram: telefon bor bo'lsa ulashish tugmasi chiqmaydi)
     new = save_fields(db, contact, data.get("fields")) if cfg.leads else {}
+    reply = cargo.render(db, account, contact, reply, contact_lang(db, contact))
     try:
         if channels.is_tg(contact):
             channels.send_ai(db, account, contact, reply[:1000], chosen, contact_lang(db, contact))
