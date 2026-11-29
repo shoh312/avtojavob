@@ -375,6 +375,7 @@ export default function Cargo() {
 }
 
 function Client({ p }: { p: Parcel }) {
+  const { t } = useI18n()
   if (!p.code) return <span className="text-ink-4">—</span>
   const c = p.contact
   return (
@@ -385,8 +386,8 @@ function Client({ p }: { p: Parcel }) {
       <div className="min-w-0 leading-tight">
         {c ? <Link to={`/app/inbox?c=${c.id}`} className="flex max-w-[160px] items-center gap-1 truncate font-semibold hover:text-brand-700">
           {c.name || p.code}{c.channel === 'tg' ? <Send className="h-3 w-3 shrink-0 text-[#229ED9]" /> : c.channel === 'ig' ? <Instagram className="h-3 w-3 shrink-0 text-[#dd2a7b]" /> : null}
-        </Link> : null}
-        <div className="font-mono text-[11.5px] text-ink-4">{p.code}</div>
+        </Link> : <Link to={`/app/cargo/parcels?q=${encodeURIComponent(p.code)}`} className="font-mono text-[12.5px] font-semibold hover:text-brand-700">{p.code}</Link>}
+        {c ? <div className="font-mono text-[11.5px] text-ink-4">{p.code}</div> : <div className="text-[11px] text-amber-700">{t('cargo.no_client')}</div>}
       </div>
     </div>
   )

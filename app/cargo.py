@@ -251,7 +251,8 @@ def _line(s: dict, p: CargoParcel, lang: str | None) -> str:
     w = f" · {fmt(p.weight)} {t('kg', lang)}" if p.weight else ""
     batch = f" · {t('batch', lang)} {p.batch}" if p.batch else ""
     when = f" · {p.status_at:%d.%m}" if p.status_at else ""
-    return f"📦 {p.track}{w}\n{status_text(s, p.status, lang)}{when}{batch}"
+    code = f"\n🔑 {p.client_code}" if p.client_code else ""
+    return f"📦 {p.track}{w}\n{status_text(s, p.status, lang)}{when}{batch}{code}"
 
 
 def lookup(db: Session, account: IGAccount, text: str, lang: str | None) -> str | None:
@@ -395,7 +396,7 @@ def import_clients(db: Session, account: IGAccount, rows: list[list[str]], mappi
             updated += 1
         fields = c.fields
         fields["cargo_code"] = code
-        if phone:
+        if phone and not fields.get("phone"):  # mavjud (chatdagi) mijozning telefonini almashtirmaymiz
             fields["phone"] = phone
         if name:
             fields.setdefault("name", name)
