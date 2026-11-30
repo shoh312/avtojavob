@@ -48,6 +48,10 @@ TXT = {
 }
 TXT.update({
     "new_client": {"uz": "Yangi kargo mijoz", "ru": "Новый клиент карго", "tj": "Мизоҷи нави карго", "en": "New cargo client"},
+    "already": {"uz": "✅ Siz allaqachon ro'yxatdan o'tgansiz, kodingiz: {code}. Qayta ro'yxatdan o'tish shart emas.",
+                "ru": "✅ Вы уже зарегистрированы, ваш код: {code}. Повторно регистрироваться не нужно.",
+                "tj": "✅ Шумо аллакай сабти ном шудаед, рамзи шумо: {code}. Дубора сабти ном лозим нест.",
+                "en": "✅ You're already registered, your code: {code}. No need to register again."},
     "need_reg": {"uz": "📝 Kod olish uchun ismingiz va telefon raqamingizni yuboring.",
                  "ru": "📝 Чтобы получить код, отправьте ваше имя и номер телефона.",
                  "tj": "📝 Барои гирифтани рамз ном ва рақами телефони худро фиристед.",
@@ -233,6 +237,8 @@ def render(db: Session, account: IGAccount, contact: Contact | None, text: str, 
         text = ADDR_TAG.sub("", text).strip() + "\n\n" + t("need_reg", lang)
     if ADDR_TAG.search(text):
         new = contact is not None and not contact.fields.get("cargo_code")
+        if new and link_by_phone(db, account, contact):
+            new = False  # eski mijoz telefon bo'yicha topildi — eski kodi qaytadi, "yangi mijoz" emas
         code = assign_code(db, account, contact) if contact is not None else f"{s['prefix']}-XXXX"
         if new and contact.fields.get("cargo_code"):
             from .engine import contact_card, notify_telegram
@@ -240,6 +246,8 @@ def render(db: Session, account: IGAccount, contact: Contact | None, text: str, 
         address = (s.get("address") or "").replace("{code}", code)
         block = f"\n{t('address', lang)}\n{address}\n\n{t('code', lang, code=code)}\n" if address else \
             f"\n{t('code', lang, code=code)}\n"
+        if contact is not None and not new:  # allaqachon ro'yxatdan o'tgan — yangi kod emas, eskisi
+            block = f"\n{t('already', lang, code=code)}\n{block}"
         text = ADDR_TAG.sub(lambda m: block, text, count=1)
         text = ADDR_TAG.sub("", text)
     return re.sub(r"\n{3,}", "\n\n", text).strip()

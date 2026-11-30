@@ -2135,7 +2135,8 @@ def test_cargo_module(client, monkeypatch):
 
     # AI: kalkulyator va manzil teglari (mijoz kodi beriladi)
     replies = iter([{"reply": "Hisob: [[calc:t2:3]]"}, {"reply": "Mana manzil [[cargo_address]]"},
-                    {"reply": "Rahmat! [[cargo_address]]", "fields": {"name": "Karim"}}])
+                    {"reply": "Rahmat! [[cargo_address]]", "fields": {"name": "Karim"}},
+                    {"reply": "[[cargo_address]]"}])
     seen = {}
 
     def fake_ai(db, system, h, **k):
@@ -2165,6 +2166,9 @@ def test_cargo_module(client, monkeypatch):
     with SessionLocal() as db:
         karim = db.query(Contact).filter_by(account_id=acc, igsid="tg:9101").one()
         assert karim.fields["cargo_code"] == "DS-1001"
+    tg(22, "Qanday ro'yxatdan o'taman?")  # allaqachon ro'yxatdan o'tgan — yangi kod berilmaydi
+    txt = last()
+    assert "DS-1001" in txt and "DS-1002" not in txt and txt.count("✅") == 1
     client.put(f"/api/accounts/{acc}/integrations", json={"ai_enabled": False}, headers=H)
 
     # import: 1-qadam (ustunlar), 2-qadam (import)
