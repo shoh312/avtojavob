@@ -120,7 +120,8 @@ def _known(contact: Contact | None) -> str:
         return "none"
     f = contact.fields
     pairs = (("name", contact.name or f.get("name")), ("phone", f.get("phone")), ("email", f.get("email")),
-             ("cargo client code", f.get("cargo_code")))
+             ("cargo client code", f.get("cargo_code")),
+             ("cargo code", "awaiting manager confirmation" if f.get("cargo_pending") and not f.get("cargo_code") else None))
     return ", ".join(f"{k}: {v}" for k, v in pairs if v) or "none"
 
 

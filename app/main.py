@@ -1981,7 +1981,19 @@ async def cargo_import(account_id: int = Form(...), file: UploadFile = File(...)
 @app.get("/api/cargo/clients")
 def cargo_clients(account_id: int, q: str = "", offset: int = 0, limit: int = 50, user: User = Depends(current_user),
                   db: Session = Depends(get_db)):
-    return cargo.clients(db, owned_account(db, user, account_id), q, offset, limit)
+    acc = owned_account(db, user, account_id)
+    return {**cargo.clients(db, acc, q, offset, limit), "pending": cargo.pending(db, acc) if offset == 0 else []}
+
+
+@app.post("/api/cargo/clients/{contact_id}/confirm")
+def cargo_client_confirm(contact_id: int, body: dict = Body(...), user: User = Depends(current_user),
+                         db: Session = Depends(get_db)):
+    """Eski mijoz kodini yangi chatga bog'lash so'rovi: menejer tasdiqlaydi yoki rad etadi."""
+    acc = owned_account(db, user, int(body.get("account_id") or 0))
+    c = db.get(Contact, contact_id)
+    if not c or c.account_id != acc.id:
+        raise HTTPException(404)
+    return {"result": cargo.confirm_link(db, acc, c, bool(body.get("ok"))), "pending": cargo.pending(db, acc)}
 
 
 @app.post("/api/cargo/clients")

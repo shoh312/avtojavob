@@ -86,7 +86,8 @@ def start_token(user_id: int, account_id: int) -> str:
     return f"m{user_id}_{sig}"
 
 
-def notify(db: Session, account: IGAccount, text: str, contact: Contact | None = None, user_id: int | None = None) -> None:
+def notify(db: Session, account: IGAccount, text: str, contact: Contact | None = None, user_id: int | None = None,
+           buttons: list | None = None) -> None:
     """Xabar: mas'ul menejerga (Telegram'i ulangan bo'lsa), aks holda egasiga."""
     if not account.tg_bot_token_enc:
         return
@@ -95,8 +96,10 @@ def notify(db: Session, account: IGAccount, text: str, contact: Contact | None =
         return
     if contact:
         text = f"{text}\n\n{t(account, 'reply_hint')}"
-    msg_id = services.telegram_send(account.tg_bot_token_enc, chat, text,
-                                    reply_markup=contact_buttons(account, contact) if contact else None)
+    markup = contact_buttons(account, contact) if contact else None
+    if buttons:
+        markup = {"inline_keyboard": list(buttons) + (markup or {}).get("inline_keyboard", [])}
+    msg_id = services.telegram_send(account.tg_bot_token_enc, chat, text, reply_markup=markup)
     if msg_id and contact:
         db.add(TgLink(account_id=account.id, tg_message_id=msg_id, contact_id=contact.id, chat_id=chat))
         db.commit()
@@ -119,7 +122,20 @@ def handle_update(db: Session, account: IGAccount, update: dict) -> None:
         action, _, cid = str(cb.get("data") or "").partition(":")
         contact = db.get(Contact, int(cid)) if cid.isdigit() else None
         text = ""
-        if contact and contact.account_id == account.id and action in ("p", "r"):
+        if contact and contact.account_id == account.id and action in ("cy", "cn"):  # kargo: kodni bog'lash
+            from . import cargo
+            res = cargo.confirm_link(db, account, contact, action == "cy")
+            lang = cargo._owner_lang(account)
+            text = cargo.t("done_yes", lang, code=res) if res and res != "rejected" else \
+                cargo.t("done_no", lang) if res else "—"
+            msg = cb.get("message") or {}
+            try:
+                services.telegram_call(account.tg_bot_token_enc, "editMessageText", chat_id=cb_chat,
+                                       message_id=msg.get("message_id"), text=f"{msg.get('text') or ''}\n\n{text}"[:4000],
+                                       reply_markup=contact_buttons(account, contact))
+            except services.TelegramError:
+                pass
+        elif contact and contact.account_id == account.id and action in ("p", "r"):
             contact.bot_paused_until = utcnow() + timedelta(minutes=60) if action == "p" else None
             db.commit()
             text = t(account, "paused" if action == "p" else "resumed")

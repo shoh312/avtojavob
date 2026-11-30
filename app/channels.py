@@ -334,10 +334,18 @@ def handle_update(db: Session, account: IGAccount, update: dict) -> None:
         elif sender.get("is_bot"):
             return
         igsid = f"{TG_BIZ if biz else TG}{chat.get('id')}"
-        _contact(db, account, igsid, sender)
+        contact = _contact(db, account, igsid, sender)
         text, att = _text(msg)
         mid = f"{'tgb' if biz else 'tg'}:{chat.get('id')}:{msg.get('message_id')}"
         event = {"sender": {"id": igsid}, "message": {"mid": mid, "text": text, "attachments": att}}
+        shared = msg.get("contact") or {}
+        if shared.get("phone_number") and str(shared.get("user_id") or "") == str(sender.get("id")):
+            from .cargo import phone_key  # o'z raqami (boshqaning kontakti emas) — Telegram tasdiqlagan
+            fields = contact.fields
+            fields["phone_verified"] = phone_key(shared["phone_number"])
+            contact.fields = fields
+            db.commit()
+            event["message"]["verified_phone"] = True
         if not biz and (text == "/start" or text.startswith("/start ")):
             event["message"]["tg_start"] = text[6:].strip()
         handle_messaging(db, account, event)

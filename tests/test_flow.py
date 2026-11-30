@@ -2303,6 +2303,32 @@ def test_cargo_clients(client, monkeypatch):
         assert not [x for x in db.query(Contact).filter_by(account_id=acc) if x.igsid.startswith("manual:")
                     and x.fields.get("cargo_code") == "KG-501"]
 
+    # begona raqamni qo'lda yozdi (tasdiqlanmagan) -> kod darhol berilmaydi, menejer tasdiqlaydi
+    def tg(i, uid, text):
+        client.post(f"/tgc/{acc}", json={"update_id": i, "message": {"message_id": i, "chat": {"id": uid, "type": "private"},
+                    "from": {"id": uid, "is_bot": False, "first_name": "X"}, "text": text}},
+                    headers={"X-Telegram-Bot-Api-Secret-Token": secret})
+
+    def last(uid):
+        return [p for m, p in sent if m == "sendMessage" and p.get("chat_id") == str(uid)][-1]
+    tg(2, 9302, "Zarina +992 93 500 00 05")
+    with SessionLocal() as db:
+        z = db.query(Contact).filter_by(account_id=acc, igsid="tg:9302").one()
+        assert z.fields.get("cargo_pending") == "KG-0500" and not z.fields.get("cargo_code")
+        zid = z.id
+    tg(3, 9302, "KG-0500")  # begona kod — posilkalar ko'rsatilmaydi
+    assert "🔒" in last(9302)["text"]
+    lst = client.get(f"/api/cargo/clients?account_id={acc}", headers=H).json()
+    assert lst["pending"] == [{"id": zid, "name": "X", "phone": "+992 93 500 00 05", "channel": "tg", "code": "KG-0500",
+                               "owner": "Зарина"}]
+    r = client.post(f"/api/cargo/clients/{zid}/confirm", json={"account_id": acc, "ok": True}, headers=H).json()
+    assert r["result"] == "KG-0500" and r["pending"] == [] and "KG-0500" in last(9302)["text"]
+    with SessionLocal() as db:
+        assert db.get(Contact, zid).fields["cargo_code"] == "KG-0500"
+    # /start: ro'yxatdan o'tmagan mijozga «Raqamni yuborish» tugmasi
+    tg(4, 9303, "/start")
+    assert last(9303)["reply_markup"]["keyboard"][0][0]["request_contact"] is True
+
     # qo'lda qo'shish
     bad = client.post("/api/cargo/clients", json={"account_id": acc, "name": "X", "phone": "12"}, headers=H).json()
     assert bad["error"] == "cargo_client"

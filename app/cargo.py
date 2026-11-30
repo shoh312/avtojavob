@@ -57,6 +57,35 @@ TXT.update({
                  "tj": "📝 Барои гирифтани рамз ном ва рақами телефони худро фиристед.",
                  "en": "📝 To get your code, please send your name and phone number."},
 })
+TXT.update({
+    "start": {"uz": "👋 Xush kelibsiz! Ro'yxatdan o'tish va shaxsiy kodingizni olish uchun pastdagi «📱 Raqamni yuborish» tugmasini bosing.",
+              "ru": "👋 Добро пожаловать! Чтобы зарегистрироваться и получить личный код, нажмите кнопку «📱 Отправить номер» ниже.",
+              "tj": "👋 Хуш омадед! Барои сабти ном ва гирифтани рамзи шахсӣ тугмаи «📱 Фиристодани рақам»-ро дар поён пахш кунед.",
+              "en": "👋 Welcome! To register and get your personal code, tap «📱 Share phone number» below."},
+    "pending": {"uz": "🔍 Bu raqam bilan ro'yxatdan o'tgan mijoz topildi. Xavfsizlik uchun menejer tasdiqlaydi — tez orada kodingizni yuboramiz.",
+                "ru": "🔍 Найден клиент с этим номером. Для безопасности менеджер подтвердит привязку — скоро пришлём ваш код.",
+                "tj": "🔍 Мизоҷ бо ин рақам ёфт шуд. Барои амният менеҷер тасдиқ мекунад — ба зудӣ рамзатонро мефиристем.",
+                "en": "🔍 We found a client with this number. For security a manager will confirm it — we'll send your code shortly."},
+    "linked": {"uz": "✅ Tasdiqlandi! Sizning kodingiz: {code}.", "ru": "✅ Подтверждено! Ваш код: {code}.",
+               "tj": "✅ Тасдиқ шуд! Рамзи шумо: {code}.", "en": "✅ Confirmed! Your code: {code}."},
+    "rejected": {"uz": "❌ Raqamni tasdiqlab bo'lmadi. Ofisimizga murojaat qiling yoki ro'yxatdan o'tgan raqamingizni yuboring.",
+                 "ru": "❌ Не удалось подтвердить номер. Обратитесь в наш офис или отправьте номер, с которым регистрировались.",
+                 "tj": "❌ Рақамро тасдиқ карда натавонистем. Ба офиси мо муроҷиат кунед ё рақами сабтшудаатонро фиристед.",
+                 "en": "❌ We couldn't confirm the number. Please contact our office or send the number you registered with."},
+    "not_yours": {"uz": "🔒 Bu kod sizning chatingizga bog'lanmagan. Posilkalaringizni ko'rish uchun ro'yxatdan o'tgan telefon raqamingizni yuboring yoki trek raqamini yozing.",
+                  "ru": "🔒 Этот код не привязан к вашему чату. Чтобы видеть свои посылки, отправьте номер телефона, с которым регистрировались, или напишите трек-номер.",
+                  "tj": "🔒 Ин рамз ба чати шумо пайваст нест. Барои дидани посылкаҳо рақами телефони сабтшударо фиристед ё трек-рақамро нависед.",
+                  "en": "🔒 This code isn't linked to your chat. To see your parcels, send the phone number you registered with or write the track number."},
+    # menejerga (Telegram xabarnoma boti)
+    "confirm_q": {"uz": "🔐 Kodni bog'lash so'rovi\n{who} {phone} raqamini yubordi. Bu raqam {code} ({name}) mijozniki.\nShu chatga bog'laymi?",
+                  "ru": "🔐 Запрос привязки кода\n{who} отправил номер {phone}. Этот номер у клиента {code} ({name}).\nПривязать к этому чату?",
+                  "tj": "🔐 Дархости пайвасти рамз\n{who} рақами {phone}-ро фиристод. Ин рақами мизоҷ {code} ({name}) аст.\nБа ин чат пайваст кунам?",
+                  "en": "🔐 Code link request\n{who} sent the number {phone}. It belongs to client {code} ({name}).\nLink it to this chat?"},
+    "btn_yes": {"uz": "✅ Bog'lash", "ru": "✅ Привязать", "tj": "✅ Пайваст кардан", "en": "✅ Link"},
+    "btn_no": {"uz": "❌ Rad etish", "ru": "❌ Отклонить", "tj": "❌ Рад кардан", "en": "❌ Reject"},
+    "done_yes": {"uz": "✅ Bog'landi: {code}", "ru": "✅ Привязан: {code}", "tj": "✅ Пайваст шуд: {code}", "en": "✅ Linked: {code}"},
+    "done_no": {"uz": "❌ Rad etildi", "ru": "❌ Отклонено", "tj": "❌ Рад шуд", "en": "❌ Rejected"},
+})
 DEFAULTS = {"enabled": False, "prefix": "CF", "next": 1001, "address": "", "city": "Душанбе", "currency": "$",
             "tariffs": []}
 CALC_TAG = re.compile(r"\[\[\s*calc\s*:\s*([\w-]+)\s*:\s*([\d.,]+)\s*\]\]", re.I)
@@ -151,23 +180,42 @@ def _coded(db: Session, account_id: int):
                                             Contact.fields_json.like('%"cargo_code": "%'))).all()
 
 
-def link_by_phone(db: Session, account: IGAccount, contact: Contact) -> str:
-    """Eski mijoz: telefoni import qilingan mijozga mos kelsa — uning kodi shu kontaktga o'tadi. -> kod yoki ''."""
+def verified(contact: Contact) -> bool:
+    """Telefon Telegram'ning «Raqamni yuborish» tugmasi bilan (o'z raqami) yuborilganmi."""
+    key = phone_key(contact.fields.get("phone") or "")
+    return bool(key) and contact.fields.get("phone_verified") == key
+
+
+def _drop_pending(db: Session, contact: Contact) -> None:
+    if "cargo_pending" in contact.fields:
+        fields = contact.fields
+        fields.pop("cargo_pending", None)
+        contact.fields = fields
+        db.commit()
+
+
+def link_by_phone(db: Session, account: IGAccount, contact: Contact, confirmed: bool = False) -> str:
+    """Eski mijoz: telefoni bazadagi mijozga mos kelsa — uning kodi shu kontaktga o'tadi. -> kod yoki ''.
+    Xavfsizlik: begona raqamni yozib, boshqaning kodini olib bo'lmasin — raqam Telegram'da tasdiqlangan bo'lsa
+    darhol bog'lanadi, aks holda (Instagram, qo'lda yozilgan raqam) menejer tasdiqlaydi (cargo_pending)."""
     if contact.fields.get("cargo_code") or not account.cargo_json or not enabled(account):
         return str(contact.fields.get("cargo_code") or "")
     key = phone_key(contact.fields.get("phone") or "")
-    if not key:
-        return ""
     other = next((c for c in _coded(db, account.id)
-                  if c.id != contact.id and phone_key(c.fields.get("phone") or "") == key), None)
+                  if c.id != contact.id and phone_key(c.fields.get("phone") or "") == key), None) if key else None
     if not other:
+        _drop_pending(db, contact)
         return ""
     code = other.fields["cargo_code"]
+    if not (confirmed or verified(contact)):
+        _ask_confirm(db, account, contact, other, code)
+        return ""
     of = other.fields
     of.pop("cargo_code", None)
     other.fields = of
     fields = contact.fields
     fields["cargo_code"] = code
+    fields.pop("cargo_pending", None)
     contact.fields = fields
     if not contact.name and other.name:
         contact.name = other.name
@@ -177,10 +225,76 @@ def link_by_phone(db: Session, account: IGAccount, contact: Contact) -> str:
     return code
 
 
+def _owner_lang(account: IGAccount) -> str:
+    return (account.user.lang if account.user else None) or "ru"
+
+
+def _ask_confirm(db: Session, account: IGAccount, contact: Contact, other: Contact, code: str) -> None:
+    from .engine import mark_processed
+    from . import tgbot
+    if contact.fields.get("cargo_pending") != code:
+        fields = contact.fields
+        fields["cargo_pending"] = code
+        contact.fields = fields
+        db.commit()
+    if not mark_processed(db, f"cargo_pending:{contact.id}:{code}"):
+        return  # menejerga allaqachon yuborilgan
+    lang = _owner_lang(account)
+    who = f"@{contact.username}" if contact.username else (contact.name or "—")
+    text = t("confirm_q", lang, who=who, phone=contact.fields.get("phone") or "", code=code, name=other.name or "—")
+    tgbot.notify(db, account, text, contact, buttons=[[{"text": t("btn_yes", lang), "callback_data": f"cy:{contact.id}"},
+                                                       {"text": t("btn_no", lang), "callback_data": f"cn:{contact.id}"}]])
+
+
+def address_block(s: dict, code: str, lang: str | None) -> str:
+    address = (s.get("address") or "").replace("{code}", code)
+    return f"\n{t('address', lang)}\n{address}\n\n{t('code', lang, code=code)}\n" if address else \
+        f"\n{t('code', lang, code=code)}\n"
+
+
+def confirm_link(db: Session, account: IGAccount, contact: Contact, ok: bool) -> str:
+    """Menejer qarori: bog'lash yoki rad etish; mijozga xabar boradi. -> kod / 'rejected' / '' (so'rov yo'q)."""
+    from . import channels, instagram as ig
+    from .engine import contact_lang, record_message
+    if not contact.fields.get("cargo_pending") or contact.fields.get("cargo_code"):
+        _drop_pending(db, contact)
+        return ""
+    lang = contact_lang(db, contact)
+    if ok:
+        result = link_by_phone(db, account, contact, confirmed=True)
+        if not result:
+            return ""
+        msg = t("linked", lang, code=result) + "\n" + address_block(settings(account), result, lang)
+    else:
+        _drop_pending(db, contact)
+        result, msg = "rejected", t("rejected", lang)
+    msg = re.sub(r"\n{3,}", "\n\n", msg).strip()
+    try:
+        channels.send(db, account, contact, {"text": msg[:1000]})
+        record_message(db, account.id, contact, "out", msg, "flow")
+    except ig.IGError as e:
+        log.info("cargo confirm %s: %s", contact.id, e)
+    return result
+
+
+def pending(db: Session, account: IGAccount) -> list[dict]:
+    rows = db.scalars(select(Contact).where(Contact.account_id == account.id,
+                                            Contact.fields_json.like('%"cargo_pending": "%')).limit(50)).all()
+    out = []
+    for c in rows:
+        code = c.fields["cargo_pending"]
+        owner = contact_by_code(db, account.id, code)
+        out.append({"id": c.id, "name": c.name or (f"@{c.username}" if c.username else ""), "phone": c.fields.get("phone") or "",
+                    "channel": c.channel, "code": code, "owner": (owner.name if owner else "") or ""})
+    return out
+
+
 def assign_code(db: Session, account: IGAccount, contact: Contact) -> str:
     code = str(contact.fields.get("cargo_code") or "") or link_by_phone(db, account, contact)
     if code:
         return code
+    if contact.fields.get("cargo_pending"):
+        return ""  # eski mijoz kodi menejer tasdig'ini kutmoqda — yangi kod berilmaydi
     s = settings(account)
     n = int(s.get("next") or 1001)
     while contact_by_code(db, account.id, f"{s['prefix']}-{n}"):
@@ -212,7 +326,9 @@ def ai_block(account: IGAccount) -> str:
             "phone is not in «Known customer details», FIRST ask for them in one short message (no tag); after they "
             "send them, add [[cargo_address]].\n"
             "- An existing customer who already has a code but it's not in «Known customer details»: ask for the phone "
-            "number they registered with — the system finds the code automatically.\n"
+            "number they registered with — the system finds the code automatically. If «Known customer details» says "
+            "the code is awaiting confirmation, just say a manager will confirm it shortly (no tag). Never reveal or "
+            "confirm another person's code or parcels.\n"
             "- If they ask where their parcel is: ask for the track number or client code (the system answers by itself).")
 
 
@@ -239,13 +355,14 @@ def render(db: Session, account: IGAccount, contact: Contact | None, text: str, 
         new = contact is not None and not contact.fields.get("cargo_code")
         if new and link_by_phone(db, account, contact):
             new = False  # eski mijoz telefon bo'yicha topildi — eski kodi qaytadi, "yangi mijoz" emas
+        if new and contact.fields.get("cargo_pending"):
+            text = ADDR_TAG.sub("", text).strip() + "\n\n" + t("pending", lang)
+            return re.sub(r"\n{3,}", "\n\n", text).strip()
         code = assign_code(db, account, contact) if contact is not None else f"{s['prefix']}-XXXX"
         if new and contact.fields.get("cargo_code"):
             from .engine import contact_card, notify_telegram
             notify_telegram(db, account, contact_card(contact, f"🆕 {t('new_client', None)}: {code}"), contact)
-        address = (s.get("address") or "").replace("{code}", code)
-        block = f"\n{t('address', lang)}\n{address}\n\n{t('code', lang, code=code)}\n" if address else \
-            f"\n{t('code', lang, code=code)}\n"
+        block = address_block(s, code, lang)
         if contact is not None and not new:  # allaqachon ro'yxatdan o'tgan — yangi kod emas, eskisi
             block = f"\n{t('already', lang, code=code)}\n{block}"
         text = ADDR_TAG.sub(lambda m: block, text, count=1)
@@ -255,16 +372,17 @@ def render(db: Session, account: IGAccount, contact: Contact | None, text: str, 
 
 # ---------------------------------------------------------------- "Yukim qayerda?"
 
-def _line(s: dict, p: CargoParcel, lang: str | None) -> str:
+def _line(s: dict, p: CargoParcel, lang: str | None, show_code: bool = True) -> str:
     w = f" · {fmt(p.weight)} {t('kg', lang)}" if p.weight else ""
     batch = f" · {t('batch', lang)} {p.batch}" if p.batch else ""
     when = f" · {p.status_at:%d.%m}" if p.status_at else ""
-    code = f"\n🔑 {p.client_code}" if p.client_code else ""
+    code = f"\n🔑 {p.client_code}" if p.client_code and show_code else ""
     return f"📦 {p.track}{w}\n{status_text(s, p.status, lang)}{when}{batch}{code}"
 
 
-def lookup(db: Session, account: IGAccount, text: str, lang: str | None) -> str | None:
-    """Mijoz xabaridagi trek yoki kod bo'yicha javob; mos narsa bo'lmasa — None (AI javob beradi)."""
+def lookup(db: Session, account: IGAccount, text: str, lang: str | None, contact: Contact | None = None) -> str | None:
+    """Mijoz xabaridagi trek yoki kod bo'yicha javob; mos narsa bo'lmasa — None (AI javob beradi).
+    contact berilsa: kod bo'yicha faqat o'zining kodi (begona kodni yozib, boshqaning posilkalarini ko'rib bo'lmaydi)."""
     s = settings(account)
     if not s.get("enabled"):
         return None
@@ -274,6 +392,9 @@ def lookup(db: Session, account: IGAccount, text: str, lang: str | None) -> str 
     code_re = re.compile(rf"^{re.escape(s['prefix'])}-?\d{{2,8}}$")
     codes = {c if "-" in c else f"{s['prefix']}-{c[len(s['prefix']):]}" for c in tokens if code_re.match(c)}
     tracks = tokens - {c for c in tokens if code_re.match(c)}
+    mine = str(contact.fields.get("cargo_code") or "") if contact is not None else None
+    foreign = {c for c in codes if c != mine} if mine is not None else set()
+    codes -= foreign
     found = []
     if tracks:
         found += db.scalars(select(CargoParcel).where(CargoParcel.account_id == account.id,
@@ -287,8 +408,10 @@ def lookup(db: Session, account: IGAccount, text: str, lang: str | None) -> str 
         for p in found:
             if p.id not in seen:
                 seen.add(p.id)
-                lines.append(_line(s, p, lang))
+                lines.append(_line(s, p, lang, mine is None or p.client_code == mine))
         return "\n\n".join(lines[:15])
+    if foreign:
+        return t("not_yours", lang)
     # topilmadi: faqat trekga o'xshasa javob beramiz (harf + kamida 5 raqam) yoki kod bo'lsa
     q = next(iter(codes), None) or next((x for x in tracks if len(x) >= 10 and re.search(r"[A-Z]", x)
                                          and len(re.sub(r"\D", "", x)) >= 5), None)

@@ -845,9 +845,16 @@ def handle_messaging(db: Session, account: IGAccount, event: dict) -> None:
             start_flow(make_ctx(db, account, contact, flow, incoming=text), trig)
         if flow:
             return
+        if cargo.enabled(account) and not contact.fields.get("cargo_code") and mark_processed(db, f"m:{mid}"):
+            cargo_send(db, account, contact, cargo.t("start", contact_lang(db, contact)), text, ask_phone=True)
+            return  # kargo: ro'yxatdan o'tish — «Raqamni yuborish» tugmasi
 
     if kind == "dm" and text and not db.scalar(select(FlowSession).where(FlowSession.contact_id == contact.id)):
         capture_lead(db, account, contact, text)
+        if message.get("verified_phone") and cargo.enabled(account) and mark_processed(db, f"m:{mid}"):
+            lang = contact_lang(db, contact)  # Telegram'da raqam ulashildi -> darhol kod (AI'siz)
+            cargo_send(db, account, contact, cargo.render(db, account, contact, "[[cargo_address]]", lang), text)
+            return
 
     if kind == "dm":
         session = db.scalar(select(FlowSession).where(FlowSession.contact_id == contact.id))
@@ -879,7 +886,7 @@ def handle_messaging(db: Session, account: IGAccount, event: dict) -> None:
 
 def cargo_reply(db: Session, account: IGAccount, contact: Contact, text: str, mid: str) -> bool:
     """Kargo: xabarda trek raqami yoki mijoz kodi bo'lsa — bazadan holatini yuboradi."""
-    answer = cargo.lookup(db, account, text, contact_lang(db, contact))
+    answer = cargo.lookup(db, account, text, contact_lang(db, contact), contact)
     if not answer or not mark_processed(db, f"m:{mid}"):
         return False
     try:
@@ -890,6 +897,16 @@ def cargo_reply(db: Session, account: IGAccount, contact: Contact, text: str, mi
     log_event(db, account, contact, "dm_reply", text, answer[:300])
     record_message(db, account.id, contact, "out", answer, "flow")
     return True
+
+
+def cargo_send(db: Session, account: IGAccount, contact: Contact, text: str, incoming: str, ask_phone: bool = False) -> None:
+    try:
+        channels.send_text(db, account, contact, text, contact_lang(db, contact), ask_phone=ask_phone)
+    except ig.IGError as e:
+        log_event(db, account, contact, "error", incoming, f"cargo → {e}")
+        return
+    log_event(db, account, contact, "dm_reply", incoming, text[:300])
+    record_message(db, account.id, contact, "out", text, "flow")
 
 
 def handle_order(db: Session, account: IGAccount, contact: Contact, product_id: int, use_ai: bool = True) -> None:

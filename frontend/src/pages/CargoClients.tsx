@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { ArrowLeft, FileSpreadsheet, Instagram, Loader2, PenLine, Phone, Search, Send, UserPlus, UsersRound, X } from 'lucide-react'
+import { ArrowLeft, Check, FileSpreadsheet, ShieldAlert, Instagram, Loader2, PenLine, Phone, Search, Send, UserPlus, UsersRound, X } from 'lucide-react'
 import { api } from '../api'
 import { useAuth } from '../auth'
 import { useI18n } from '../i18n'
@@ -9,7 +9,53 @@ import { Onboarding } from './Home'
 import { ImportModal, useFail } from './Cargo'
 
 type Row = { id: number; code: string; name: string; phone: string; channel: string; total: number; arrived: number }
-type Resp = { items: Row[]; total: number }
+type Pending = { id: number; name: string; phone: string; channel: string; code: string; owner: string }
+type Resp = { items: Row[]; total: number; pending?: Pending[] }
+
+/** Eski mijoz kodini yangi chatga bog'lash so'rovlari (raqam Telegram'da tasdiqlanmagan) */
+function PendingBox({ accountId, items, onDone }: { accountId: number; items: Pending[]; onDone: () => void }) {
+  const { t } = useI18n()
+  const toast = useToast()
+  const fail = useFail()
+  const [busy, setBusy] = useState(0)
+  const decide = async (p: Pending, ok: boolean) => {
+    setBusy(p.id)
+    try {
+      const r = await api.post<{ result: string }>(`/api/cargo/clients/${p.id}/confirm`, { account_id: accountId, ok })
+      if (ok && r.result && r.result !== 'rejected') toast(t('cargo.linked', { code: r.result }))
+      onDone()
+    } catch (e) { fail(e) } finally { setBusy(0) }
+  }
+  return (
+    <section className="mb-4 overflow-hidden rounded-2xl border border-amber-200 bg-amber-50/60">
+      <div className="flex items-start gap-3 px-4 pt-3.5">
+        <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+        <div>
+          <div className="text-[14px] font-semibold text-amber-900">{t('cargo.pending_title')} · {items.length}</div>
+          <p className="mt-0.5 text-[12.5px] leading-snug text-amber-800/80">{t('cargo.pending_hint')}</p>
+        </div>
+      </div>
+      <div className="mt-2 divide-y divide-amber-200/70">
+        {items.map(p => (
+          <div key={p.id} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center">
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center gap-1.5 text-[14px] font-semibold">
+                <span className="truncate">{p.name || '—'}</span>
+                {p.channel === 'tg' ? <Send className="h-3.5 w-3.5 shrink-0 text-[#229ED9]" /> : <Instagram className="h-3.5 w-3.5 shrink-0 text-[#dd2a7b]" />}
+                <span className="font-mono text-[12.5px] text-ink-2">→ {p.code}</span>
+              </div>
+              <div className="mt-0.5 truncate text-[12.5px] text-ink-3">{t('cargo.pending_row', { phone: p.phone, owner: p.owner || p.code })}</div>
+            </div>
+            <div className="flex shrink-0 gap-2">
+              <Button variant="secondary" disabled={!!busy} onClick={() => decide(p, false)}><X className="h-4 w-4" />{t('cargo.reject')}</Button>
+              <Button loading={busy === p.id} disabled={!!busy} onClick={() => decide(p, true)}><Check className="h-4 w-4" />{t('cargo.link')}</Button>
+            </div>
+          </div>
+        ))}
+      </div>
+    </section>
+  )
+}
 
 function AddModal({ accountId, onClose, onDone }: { accountId: number; onClose: () => void; onDone: (code: string) => void }) {
   const { t } = useI18n()
@@ -60,7 +106,7 @@ export default function CargoClients() {
     if (!data || loadingMore || data.items.length >= data.total) return
     setLoadingMore(true)
     const my = seq.current
-    query(data.items.length, 20).then(r => { if (my === seq.current) setData(d => d && { items: [...d.items, ...r.items.filter(x => !d.items.some(y => y.id === x.id))], total: r.total }) })
+    query(data.items.length, 20).then(r => { if (my === seq.current) setData(d => d && { ...d, items: [...d.items, ...r.items.filter(x => !d.items.some(y => y.id === x.id))], total: r.total }) })
       .catch(() => {}).finally(() => setLoadingMore(false))
   }, [data, loadingMore, query])
   useEffect(() => {
@@ -94,6 +140,8 @@ export default function CargoClients() {
         <input className="input h-10 pl-10 pr-9" placeholder={t('cargo.clients_search')} value={q} onChange={e => setQ(e.target.value)} />
         {q && <button onClick={() => setQ('')} className="absolute right-2.5 top-2.5 rounded-md p-0.5 text-ink-4 hover:bg-soft hover:text-ink"><X className="h-4 w-4" /></button>}
       </div>
+
+      {!!data?.pending?.length && <PendingBox accountId={account.id} items={data.pending} onDone={reload} />}
 
       <section className="overflow-hidden rounded-2xl border border-line bg-white">
         {data === null ? <Spinner /> : data.items.length === 0 ? (
