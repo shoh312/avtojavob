@@ -813,6 +813,10 @@ def handle_messaging(db: Session, account: IGAccount, event: dict) -> None:
     if contact.bot_paused():
         if text and not postback and not qr:
             capture_lead(db, account, contact, text)
+        order = (postback or {}).get("payload") or qr or ""
+        if order.startswith(catalog.ORDER_PREFIX) and order[len(catalog.ORDER_PREFIX):].isdigit() \
+                and mark_processed(db, f"p:{mid}"):
+            handle_order(db, account, contact, int(order[len(catalog.ORDER_PREFIX):]), use_ai=False)
         return  # operator suhbatni o'z qo'liga olgan
 
     if postback:
@@ -888,14 +892,17 @@ def cargo_reply(db: Session, account: IGAccount, contact: Contact, text: str, mi
     return True
 
 
-def handle_order(db: Session, account: IGAccount, contact: Contact, product_id: int) -> None:
+def handle_order(db: Session, account: IGAccount, contact: Contact, product_id: int, use_ai: bool = True) -> None:
     """Mahsulot kartochkasidagi '🛒 Buyurtma berish' tugmasi."""
     from .models import Product
     p = db.get(Product, product_id)
     if not p or p.account_id != account.id:
         return
     fields = contact.fields
-    fields["product"] = p.name[:200]
+    chosen = [x.strip() for x in str(fields.get("product") or "").split(",") if x.strip()]
+    if p.name not in chosen:
+        chosen.append(p.name)
+    fields["product"] = ", ".join(chosen)[:300]  # bir nechta buyurtma — hammasi saqlanadi
     contact.fields = fields
     db.commit()
     src = "⚡ Telegram" if channels.is_tg(contact) else "⚡ Instagram"
@@ -906,7 +913,7 @@ def handle_order(db: Session, account: IGAccount, contact: Contact, product_id: 
     if account.tg_chat_id:
         notify_telegram(db, account, contact_card(contact, f"🛒 {p.name}" + (f" — {p.price}" if p.price else "")), contact)
     # AI menejerga biriktirilgan mijoz — suhbatni u davom ettiradi
-    if aimanager.reply(db, account, contact, f"[🛒 {p.name}]",
+    if use_ai and aimanager.reply(db, account, contact, f"[🛒 {p.name}]",
                        hint=f"[The customer pressed «Order» on «{p.name}». They have already seen its price and description — "
                             f"do NOT repeat them and add no product tags. In 1-2 short sentences confirm the choice and ask "
                             f"only for the contact details you don't have yet (name, phone, email). If you already have "

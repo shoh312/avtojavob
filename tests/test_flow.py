@@ -943,6 +943,19 @@ def test_product_catalog(client, monkeypatch):
     with SessionLocal() as db:
         c = db.query(Contact).filter_by(igsid="shop-1").one()
         assert c.fields["product"] == "Cyberlab" and c.stage
+        c.bot_paused_until = utcnow() + timedelta(hours=5)  # menejer suhbatni olgan
+        db.commit()
+    # pauza paytida ham ikkinchi buyurtma qabul qilinadi va birinchisining ustiga yozilmaydi
+    calls.clear()
+    hook(client, {"object": "instagram", "entry": [{"id": IG_ID, "time": 1, "messaging": [
+        {"sender": {"id": "shop-1"}, "recipient": {"id": IG_ID}, "timestamp": 1,
+         "postback": {"mid": LONG_MID + "p3", "title": "🛒 Buyurtma berish", "payload": f"O:{p2['id']}"}}]}]})
+    assert calls and "Feff" in calls[-1][2]["text"]
+    with SessionLocal() as db:
+        c = db.query(Contact).filter_by(igsid="shop-1").one()
+        assert c.fields["product"] == "Cyberlab, Feff"
+        c.bot_paused_until = None
+        db.commit()
 
     # teglarni ajratish
     assert catalog.split_tags("Mana [[product:3]] va [[ Product : 5 ]]") == ("Mana  va", [3, 5])
@@ -1237,13 +1250,19 @@ def test_ai_sales(client, monkeypatch):
     hook(client, msg(LONG_MID + "am2", "to'ladim"))
     assert client.get(f"/api/contacts/{cid}/timeline").json()["contact"]["stage"] == "contacted"
 
-    # odamga topshirish: mas'ul belgilanadi, AI shu suhbatda jim
+    # buyurtma bo'yicha topshirish: mas'ul belgilanadi, lekin AI yordam berishda davom etadi (yana tovar qo'shishi mumkin)
     monkeypatch.setattr(services, "ai_chat_json", lambda db, s, h: (json.dumps(
         {"reply": "Rahmat, hamkasbim bog'lanadi", "handoff": True, "fields": {"phone": "+992 90 111 22 33"}}), None))
     hook(client, msg(LONG_MID + "am3", "Raqamim +992 90 111 22 33"))
     with SessionLocal() as db:
         c = db.get(Contact, cid)
-        assert c.assigned_to and c.bot_paused() and c.fields["phone"]
+        assert c.assigned_to and not c.bot_paused() and c.fields["phone"]
+    # mijoz odam so'radi: AI shu suhbatda jim
+    monkeypatch.setattr(services, "ai_chat_json", lambda db, s, h: (json.dumps(
+        {"reply": "Hozir hamkasbim yozadi", "handoff": True, "human": True}), None))
+    hook(client, msg(LONG_MID + "am3b", "operator bilan gaplashmoqchiman"))
+    with SessionLocal() as db:
+        assert db.get(Contact, cid).bot_paused()
     calls.clear()
     hook(client, msg(LONG_MID + "am4", "yana savol"))
     assert calls == []

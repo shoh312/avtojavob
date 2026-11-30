@@ -79,7 +79,9 @@ def _system(cfg: Cfg, account: IGAccount, products: list, followup: bool, curren
     if cfg.handoff:
         rules.append("Set \"handoff\": true when you have the phone number and the customer wants to buy/sign up, when "
                      "they ask for a human, complain, or ask something you can't answer. Then thank them and say a "
-                     "colleague will contact them shortly.")
+                     "colleague will contact them shortly. Set \"human\": true ONLY if they ask for a live person or "
+                     "complain (then you stay silent and a colleague takes over). After an order you keep helping: if "
+                     "they want more products, show them and add them to the order.")
     out = f"""{who}the sales assistant of this business in Instagram and Telegram chats.
 Your job: help the customer, answer questions, recommend products and move them towards a purchase.
 
@@ -95,7 +97,7 @@ Rules:
     if cat:
         out += "\n\nProduct catalog:\n" + cat
     out += cargo.ai_block(account)
-    out += '\n\nReturn ONLY JSON: {"reply": "...", "stage": null, "note": null, "handoff": false, ' \
+    out += '\n\nReturn ONLY JSON: {"reply": "...", "stage": null, "note": null, "handoff": false, "human": false, ' \
            '"fields": {"name": null, "phone": null, "email": null}}'
     # ---- o'zgaruvchi qism (keshdan keyin)
     out += services.CACHE_BREAK + task
@@ -240,13 +242,15 @@ def _apply(db: Session, cfg: Cfg, account: IGAccount, contact: Contact, data: di
         if note and note.lower() != "null":
             crm.add_note(db, contact, note[:500], _author(cfg))
     if cfg.handoff and allow_handoff and data.get("handoff") is True:
-        handoff(db, cfg, account, contact, str(data.get("note") or "").strip() or reply)
+        handoff(db, cfg, account, contact, str(data.get("note") or "").strip() or reply, pause=data.get("human") is True)
     return True
 
 
-def handoff(db: Session, cfg: Cfg, account: IGAccount, contact: Contact, reason: str) -> None:
-    """Mijozni odamga topshirish: mas'ul belgilanadi, Telegram'ga xabar, AI bu suhbatda vaqtincha jim."""
-    from .engine import contact_card, notify_telegram
+def handoff(db: Session, cfg: Cfg, account: IGAccount, contact: Contact, reason: str, pause: bool = True) -> None:
+    """Mijozni odamga topshirish: mas'ul belgilanadi, Telegram'ga xabar. pause=True (mijoz odam so'radi / shikoyat) —
+    AI bu suhbatda 12 soat jim; aks holda (buyurtma) AI yordam berishda davom etadi, xabar 30 daqiqada bir martadan."""
+    import time
+    from .engine import contact_card, mark_processed, notify_telegram
 
     owner = account.user
     target = None
@@ -264,12 +268,14 @@ def handoff(db: Session, cfg: Cfg, account: IGAccount, contact: Contact, reason:
         else:
             target = owner
         crm.assign(db, contact, target, f"{_author(cfg)} → 🤝")
-    until = utcnow() + HANDOFF_PAUSE
-    if not contact.bot_paused_until or contact.bot_paused_until < until:
-        contact.bot_paused_until = until
+    if pause:
+        until = utcnow() + HANDOFF_PAUSE
+        if not contact.bot_paused_until or contact.bot_paused_until < until:
+            contact.bot_paused_until = until
     contact.ai_followup_at = utcnow()  # topshirilgan mijozga eslatma yuborilmaydi
     db.commit()
-    notify_telegram(db, account, contact_card(contact, f"🤝 {cfg.name or 'AI'}: {reason[:300]}"), contact, target.id)
+    if pause or mark_processed(db, f"handoff:{contact.id}:{int(time.time() // 1800)}"):
+        notify_telegram(db, account, contact_card(contact, f"🤝 {cfg.name or 'AI'}: {reason[:300]}"), contact, target.id)
 
 
 def quota_ok(db: Session, account: IGAccount) -> bool:
