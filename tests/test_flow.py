@@ -2293,3 +2293,33 @@ def test_cargo_clients(client, monkeypatch):
     assert r["code"] == f"KG-{nxt}"
     client.put("/api/cargo/settings", json={"account_id": acc, "enabled": False}, headers=H)
     client.delete(f"/api/accounts/{acc}/tg-channel", headers=H)
+
+
+def test_claude_prompt_cache_and_cost(monkeypatch):
+    """Claude: o'zgarmas qism keshlanadi, oddiy chatda o'ylash o'chiq, narx kesh bilan hisoblanadi."""
+    from types import SimpleNamespace
+    from app import services
+    from app.models import AiUsage
+    seen = {}
+
+    class FakeClient:
+        def __init__(self, **kw):
+            self.messages = self
+
+        def create(self, **params):
+            seen.update(params)
+            usage = SimpleNamespace(input_tokens=200, output_tokens=100, cache_creation_input_tokens=0,
+                                    cache_read_input_tokens=1000)
+            return SimpleNamespace(usage=usage, stop_reason="end_turn", content=[SimpleNamespace(type="text", text="ok")])
+    monkeypatch.setattr(services.anthropic, "Anthropic", FakeClient)
+    with SessionLocal() as db:
+        text, err = services._claude(db, "QOIDALAR" + services.CACHE_BREAK + "vazifa", [{"role": "user", "content": "hi"}])
+        assert text == "ok" and err is None
+        assert seen["system"][0] == {"type": "text", "text": "QOIDALAR", "cache_control": {"type": "ephemeral"}}
+        assert seen["system"][1]["text"] == "vazifa" and seen["thinking"] == {"type": "disabled"}
+        row = db.query(AiUsage).order_by(AiUsage.id.desc()).first()
+        # 200*0.10 + 1000*0.10*0.1 + 100*0.50 = 20 + 10 + 50 = 80 mikro-dollar
+        assert row.cost_micro == 80 and row.input_tokens == 1200
+        seen.clear()
+        services._claude(db, "X", [{"role": "user", "content": "hi"}], task="creative")
+        assert "thinking" not in seen and len(seen["system"]) == 1

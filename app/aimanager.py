@@ -48,7 +48,9 @@ def cfg_of(account: IGAccount, overrides: dict | None = None) -> Cfg:
 
 def _system(cfg: Cfg, account: IGAccount, products: list, followup: bool, current: str, known: str,
             focus: str = "") -> str:
-    cat = catalog.catalog_text(products, focus)
+    """Tizim ko'rsatmasi ikki qism: o'zgarmas (qoidalar, bosqichlar, biznes, katalog — Claude keshlaydi, ~10 baravar arzon)
+    va services.CACHE_BREAK dan keyin har javobda o'zgaradigan qism (vazifa, joriy bosqich, mijoz ma'lumoti)."""
+    cat, cat_details = catalog.catalog_parts(products, focus)
     task = ("The customer has NOT replied for a while. Write ONE short, friendly follow-up message that brings them back "
             "to the conversation (no pressure, no repeating everything)." if followup
             else "Reply to the customer's last message.")
@@ -70,18 +72,16 @@ def _system(cfg: Cfg, account: IGAccount, products: list, followup: bool, curren
     ]
     if cfg.leads:
         rules += [
-            "When the product is clear: give its price and one short benefit (or just attach its card), then in ONE sentence ask for the contact "
-            "details you don't have yet: name, phone number and email. Ask once; don't insist.",
+            "When the product is clear: give its price and one short benefit (or just attach its card), then in ONE "
+            "sentence ask for the contact details you don't have yet: name, phone number and email. Ask once; don't insist.",
             "When the customer sends contact details, put them into \"fields\".",
         ]
     if cfg.handoff:
         rules.append("Set \"handoff\": true when you have the phone number and the customer wants to buy/sign up, when "
                      "they ask for a human, complain, or ask something you can't answer. Then thank them and say a "
                      "colleague will contact them shortly.")
-    out = f"""{who}the sales assistant of this business in Instagram Direct.
+    out = f"""{who}the sales assistant of this business in Instagram and Telegram chats.
 Your job: help the customer, answer questions, recommend products and move them towards a purchase.
-
-{task}
 
 Rules:
 """ + "\n".join(f"- {r}" for r in rules)
@@ -89,15 +89,21 @@ Rules:
         stages = [s for s in crm.get_stages(account) if s["type"] != "won"]
         out += "\n\nCRM stages you may set (use the id, or null to keep the current one; never mark as sold — a human " \
                "does that):\n" + "\n".join(f'- "{s["id"]}": {s["name"]} ({s["type"]})' for s in stages)
-        out += f"\nCurrent stage: {current}\nAdd a short CRM note (in the business owner's language) only when " \
-               "something important happens (interest in a product, contacts received, objection)."
+        out += "\nAdd a short CRM note (in the business owner's language) only when something important happens " \
+               "(interest in a product, contacts received, objection)."
     out += f"\n\nBusiness information and instructions (written by the owner):\n{cfg.prompt.strip() or '(none)'}"
     if cat:
         out += "\n\nProduct catalog:\n" + cat
     out += cargo.ai_block(account)
-    out += f"\n\nKnown customer details: {known}"
     out += '\n\nReturn ONLY JSON: {"reply": "...", "stage": null, "note": null, "handoff": false, ' \
            '"fields": {"name": null, "phone": null, "email": null}}'
+    # ---- o'zgaruvchi qism (keshdan keyin)
+    out += services.CACHE_BREAK + task
+    if cat_details:
+        out += "\n\nDetails of the products mentioned in this conversation:\n" + cat_details
+    if cfg.crm:
+        out += f"\nCurrent CRM stage: {current}"
+    out += f"\nKnown customer details: {known}"
     return out
 
 

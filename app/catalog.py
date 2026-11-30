@@ -60,6 +60,20 @@ def _words(text: str) -> set[str]:
     return {w.lower()[:6] for w in _WORD.findall(text or "")}  # 6 harf — qo'shimchalarni (kursi, kurslar) e'tiborsiz
 
 
+def catalog_parts(products: list[Product], focus: str = "") -> tuple[str, str]:
+    """(o'zgarmas katalog, suhbatga oid tafsilotlar). Kichik katalog — hammasi birinchi qismda (keshlanadi);
+    katta katalogda birinchi qism faqat nom+narx, tavsiflar esa ikkinchi qismda — faqat tilga olingan mahsulotlar."""
+    if not products:
+        return "", ""
+    if len(products) <= BIG_CATALOG:
+        return catalog_text(products), ""
+    want = _words(focus)
+    base = [(f"- [id {p.id}] {p.name}" + (f" — {p.price}" if p.price else ""))[:400] for p in products]
+    details = [f"- [id {p.id}] {p.name}: {p.description.strip()}"[:600] for p in products
+               if p.description and _words(p.name) & want]
+    return "\n".join(base), "\n".join(details[:10])
+
+
 def catalog_text(products: list[Product], focus: str = "") -> str:
     """AI uchun katalog: id, nom, narx, tavsif. Katalog katta bo'lsa — hammasining faqat nomi va narxi,
     tavsif esa faqat suhbatda tilga olingan mahsulotlar uchun (token tejaladi, AI hammasini sanab bermaydi)."""

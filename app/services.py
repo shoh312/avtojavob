@@ -93,6 +93,9 @@ def email_html(title: str, body: str, button: str, url: str) -> str:
 CLAUDE_MODELS = {
     "claude-haiku-5-5": (0.10, 0.50),
 }
+# Tizim ko'rsatmasidagi shu belgidan oldingi qism o'zgarmas — Claude uni keshlaydi (o'qish 0.1x narx)
+CACHE_BREAK = "\n\n<<<dynamic>>>\n"
+CACHE_WRITE, CACHE_READ = 1.25, 0.10
 CLAUDE_DEFAULT = {"chat": "claude-haiku-5-5", "creative": "claude-haiku-5-5"}
 CLAUDE_SETTING = {"chat": "claude_model", "creative": "claude_model_creative"}
 AI_MODEL = CLAUDE_DEFAULT["chat"]
@@ -182,14 +185,17 @@ def claude_model(db: Session, task: str = "chat") -> str:
     return m if m in CLAUDE_MODELS else CLAUDE_DEFAULT.get(task, AI_MODEL)
 
 
-def record_usage(db: Session, provider: str, model: str, task: str, inp: int, out: int) -> None:
-    """Token sarfini yozib boradi; Gemini bepul limitda — narx 0 deb olinadi."""
+def record_usage(db: Session, provider: str, model: str, task: str, inp: int, out: int,
+                 cache_write: int = 0, cache_read: int = 0) -> None:
+    """Token sarfini yozib boradi; Gemini bepul limitda — narx 0 deb olinadi. Kesh: yozish 1.25x, o'qish 0.1x."""
     from .models import AiUsage
 
     price = CLAUDE_MODELS.get(model, (0.0, 0.0)) if provider == "claude" else (0.0, 0.0)
+    cost = (inp + cache_write * CACHE_WRITE + cache_read * CACHE_READ) * price[0] + out * price[1]
     try:
-        db.add(AiUsage(provider=provider, model=model[:60], task=task[:12], input_tokens=int(inp or 0),
-                       output_tokens=int(out or 0), cost_micro=round(inp * price[0] + out * price[1])))
+        db.add(AiUsage(provider=provider, model=model[:60], task=task[:12],
+                       input_tokens=int((inp or 0) + cache_write + cache_read),
+                       output_tokens=int(out or 0), cost_micro=round(cost)))
         db.commit()
     except Exception:  # noqa: BLE001 — hisob yozilmasa ham javob ketaversin
         db.rollback()
@@ -256,7 +262,7 @@ def _gemini(db: Session, system: str, history: list[dict], json_mode: bool = Fal
     key = get_secret(db, "gemini_api_key")
     model = (get_setting(db, "gemini_model") or GEMINI_DEFAULT_MODEL).strip()
     body = {
-        "system_instruction": {"parts": [{"text": system}]},
+        "system_instruction": {"parts": [{"text": system.replace(CACHE_BREAK, "\n\n")}]},
         "contents": [{"role": "model" if m["role"] == "assistant" else "user", "parts": [{"text": m["content"]}]}
                      for m in history],
         "generationConfig": {"maxOutputTokens": max_tokens, "temperature": 0.4,
@@ -310,8 +316,14 @@ def _claude(db: Session, system: str, history: list[dict], json_mode: bool = Fal
             max_tokens: int = 2000, task: str = "chat") -> tuple[str | None, str | None]:
     client = anthropic.Anthropic(api_key=get_secret(db, "anthropic_api_key"), timeout=90, max_retries=2)
     model = claude_model(db, task)
-    params = {"model": model, "max_tokens": max_tokens, "system": system, "messages": history,
+    stable, _, dynamic = system.partition(CACHE_BREAK)
+    blocks = [{"type": "text", "text": stable, "cache_control": {"type": "ephemeral"}}]
+    if dynamic.strip():
+        blocks.append({"type": "text", "text": dynamic})
+    params = {"model": model, "max_tokens": max_tokens, "system": blocks, "messages": history,
               "output_config": {"effort": "low" if task == "chat" else "medium"}}
+    if task == "chat" and model.startswith("claude-haiku-5"):
+        params["thinking"] = {"type": "disabled"}  # oddiy suhbat: "o'ylash" tokenlari (output narxida) kerak emas
     try:
         response = client.messages.create(**params)
     except anthropic.RateLimitError as e:
@@ -321,7 +333,9 @@ def _claude(db: Session, system: str, history: list[dict], json_mode: bool = Fal
     except anthropic.APIConnectionError as e:
         return None, f"connection: {e}"[:300]
     usage = response.usage
-    record_usage(db, "claude", model, task, usage.input_tokens or 0, usage.output_tokens or 0)
+    record_usage(db, "claude", model, task, usage.input_tokens or 0, usage.output_tokens or 0,
+                 cache_write=getattr(usage, "cache_creation_input_tokens", 0) or 0,
+                 cache_read=getattr(usage, "cache_read_input_tokens", 0) or 0)
     if response.stop_reason == "refusal":
         return None, "refusal"
     text = "".join(b.text for b in response.content if b.type == "text").strip()
