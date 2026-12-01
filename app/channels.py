@@ -339,8 +339,9 @@ def handle_update(db: Session, account: IGAccount, update: dict) -> None:
         mid = f"{'tgb' if biz else 'tg'}:{chat.get('id')}:{msg.get('message_id')}"
         event = {"sender": {"id": igsid}, "message": {"mid": mid, "text": text, "attachments": att}}
         shared = msg.get("contact") or {}
-        if shared.get("phone_number") and str(shared.get("user_id") or "") == str(sender.get("id")):
-            from .cargo import phone_key  # o'z raqami (boshqaning kontakti emas) — Telegram tasdiqlagan
+        from . import cargo
+        if shared.get("phone_number") and str(shared.get("user_id") or "") == str(sender.get("id"))                 and cargo.enabled(account):  # faqat kargo yoqilganda (SMM foydalanuvchilariga ortiqcha maydon yo'q)
+            phone_key = cargo.phone_key  # o'z raqami (boshqaning kontakti emas) — Telegram tasdiqlagan
             fields = contact.fields
             fields["phone_verified"] = phone_key(shared["phone_number"])
             contact.fields = fields
