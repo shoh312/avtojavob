@@ -1144,6 +1144,9 @@ def test_ai_content_assistant(client, monkeypatch):
     # satr ichida yangi qator va faqat ro'yxat — baribir o'qiladi
     assert content.parse_json('Mana: {"title": "a' + chr(10) + 'b", "hooks": []}')["title"] == "a" + chr(10) + "b"
     assert content.parse_json('[{"title": "S1"}]', "carousel") == {"slides": [{"title": "S1"}]}
+    sl = content.normalize("carousel", {"slides": [{"title": "A"}, {"layout": "list", "title": "B", "items": ["x", "y"], "tone": "neg"},
+                                                   {"layout": "list", "title": "C", "items": ["x", "y"], "tone": "bad"}, {"title": "D"}]})["slides"]
+    assert [x["tone"] for x in sl] == ["", "neg", "", ""]
     tries = []
     monkeypatch.setattr(services, "ai_complete", lambda *a, **k: tries.append(1) or ("json emas", None))
     r = client.post("/api/content/generate", json={"account_id": acc, "kind": "hooks", "topic": "t"}, headers=H).json()
@@ -2367,4 +2370,5 @@ def test_claude_prompt_cache_and_cost(monkeypatch):
         assert row.cost_micro == 80 and row.input_tokens == 1200
         seen.clear()
         services._claude(db, "X", [{"role": "user", "content": "hi"}], task="creative")
-        assert "thinking" not in seen and len(seen["system"]) == 1
+        # bir martalik so'rov (kontent): kesh yozilmaydi (1.25x behuda), o'ylash ham o'chiq
+        assert seen["thinking"] == {"type": "disabled"} and seen["system"] == [{"type": "text", "text": "X"}]

@@ -316,14 +316,18 @@ def _claude(db: Session, system: str, history: list[dict], json_mode: bool = Fal
             max_tokens: int = 2000, task: str = "chat") -> tuple[str | None, str | None]:
     client = anthropic.Anthropic(api_key=get_secret(db, "anthropic_api_key"), timeout=90, max_retries=2)
     model = claude_model(db, task)
-    stable, _, dynamic = system.partition(CACHE_BREAK)
-    blocks = [{"type": "text", "text": stable, "cache_control": {"type": "ephemeral"}}]
-    if dynamic.strip():
-        blocks.append({"type": "text", "text": dynamic})
+    stable, cut, dynamic = system.partition(CACHE_BREAK)
+    if cut:  # AI sotuvchi: o'zgarmas qism har javobda qayta o'qiladi — keshlaymiz (o'qish 0.1x)
+        blocks = [{"type": "text", "text": stable, "cache_control": {"type": "ephemeral"}}]
+        if dynamic.strip():
+            blocks.append({"type": "text", "text": dynamic})
+    else:  # bir martalik so'rov (kontent, tarjima): kesh yozish 1.25x turadi va hech qachon o'qilmaydi
+        blocks = [{"type": "text", "text": stable}]
     params = {"model": model, "max_tokens": max_tokens, "system": blocks, "messages": history,
               "output_config": {"effort": "low" if task == "chat" else "medium"}}
-    if task == "chat" and model.startswith("claude-haiku-5"):
-        params["thinking"] = {"type": "disabled"}  # oddiy suhbat: "o'ylash" tokenlari (output narxida) kerak emas
+    if model.startswith("claude-haiku-5"):
+        # "o'ylash" tokenlari chiqish narxida (eng qimmat qism); chat va kontent uchun aniq ko'rsatmalar yetarli
+        params["thinking"] = {"type": "disabled"}
     try:
         response = client.messages.create(**params)
     except anthropic.RateLimitError as e:

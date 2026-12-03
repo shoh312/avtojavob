@@ -27,14 +27,14 @@ HOOK_RULES = """What a strong hook is (first 1-2 seconds / first slide):
 
 def _context(business: str, catalog: str, captions: list[str], username: str, product: str) -> str:
     parts = [f"Instagram account: @{username}" if username else ""]
-    parts.append("About the business:\n" + (business.strip()[:4000] or "(not provided — infer from the posts and products)"))
-    if catalog:
-        parts.append("Products:\n" + catalog[:3000])
+    parts.append("About the business:\n" + (business.strip()[:2500] or "(not provided — infer from the posts and products)"))
+    if catalog and not product:  # mahsulot tanlangan bo'lsa — butun katalog kerak emas
+        parts.append("Products:\n" + catalog[:1500])
     if product:
         parts.append("FOCUS PRODUCT for this piece:\n" + product[:800])
     if captions:
         parts.append("Recent post captions of this account (to match its voice and avoid repeating topics):\n"
-                     + "\n".join(f"- {c}" for c in captions))
+                     + "\n".join(f"- {c[:200]}" for c in captions[:6]))
     return "\n\n".join(p for p in parts if p)
 
 
@@ -96,7 +96,8 @@ Content rules:
 Design rules — choose for each slide the layout that fits its content best, and VARY layouts (never 3 identical in a row):
   - "cover": slide 1 only. Huge title, optional short body, one emoji.
   - "text": a title and a paragraph.
-  - "list": a title and 3-5 short "items" (tips, reasons, features).
+  - "list": a title and 3-5 short "items" (tips, reasons, features). Set "tone": "pos" for benefits/advantages (✓),
+    "neg" for mistakes/problems/myths (✕), or "" for neutral tips (numbered 01, 02…).
   - "steps": a title and 3-5 sequential "items" (how-to, order process).
   - "number": a striking figure in "big" (e.g. "3×", "87%", "24/7", "289 c.") + title + short body.
   - "quote": a customer review or strong statement in "body", the author/source in "title".
@@ -104,7 +105,9 @@ Design rules — choose for each slide the layout that fits its content best, an
   - "photo": product photo + title + short body (only if a photo is available).
   - "cta": last slide only. Title, short body, and the keyword to comment / action in "big" (max 2 words).{photo}
 - "highlight": 1-2 words from the title to paint in the accent color.
-- "emoji": one fitting emoji per slide or "".
+- "emoji": ONLY for the first and the last slide (one fitting emoji or ""); inner slides: "" — clean, professional look.
+- Copy quality: every title is a complete, punchy thought (not a label like "Tips"); list items are parallel in form;
+  no filler words, no exclamation spam, don't repeat the title's words in the body.
 Overall style — pick what fits this business, niche and mood:
 - "palette", one of:
 {palettes}
@@ -114,7 +117,7 @@ Overall style — pick what fits this business, niche and mood:
 - "bg" (background), one of: "gradient" (smooth two-tone), "solid" (flat, minimal), "glow" (dark with a light glow),
   "split" (diagonal two-color split), "mesh" (soft blurred color spots, trendy).
 JSON: {{"title": "...", "style": {{"palette": "...", "font": "...", "decor": "...", "bg": "..."}},
-"slides": [{{"layout": "...", "title": "...", "body": "...", "items": ["..."], "big": "...", "highlight": "...", "emoji": "..."}}],
+"slides": [{{"layout": "...", "title": "...", "body": "...", "items": ["..."], "big": "...", "highlight": "...", "emoji": "...", "tone": ""}}],
 "caption": "...", "hashtags": ["#..."]}}"""
 
 
@@ -194,7 +197,8 @@ def normalize(kind: str, data: dict, slides: int = 7) -> dict:
         layout = str(sl.get("layout") or "")
         out.append({"layout": layout if layout in LAYOUTS else "", "title": _s(sl.get("title"), 120),
                     "body": _s(sl.get("body"), 400), "items": items, "big": _s(sl.get("big"), 16),
-                    "highlight": _s(sl.get("highlight"), 60), "emoji": _s(sl.get("emoji"), 8)})
+                    "highlight": _s(sl.get("highlight"), 60), "emoji": _s(sl.get("emoji"), 8),
+                    "tone": sl.get("tone") if sl.get("tone") in ("pos", "neg") else ""})
     if len(out) < 2:
         raise ValueError("no slides")
     out = out[:max(2, min(slides + 2, 12))]

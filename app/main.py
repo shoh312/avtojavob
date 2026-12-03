@@ -2439,13 +2439,13 @@ def content_generate(body: dict = Body(...), user: User = Depends(current_user),
     except Exception:  # noqa: BLE001
         captions = []
     system = content.system_prompt(kind, lang, goal, slides=slides, seconds=seconds, has_photo=has_photo)
-    prompt = content.user_prompt(topic, acc.ai_prompt or "", catalog.catalog_text(products), captions[:10],
+    prompt = content.user_prompt(topic, acc.ai_prompt or "", catalog.catalog_parts(products)[0], captions[:6],
                                  acc.username or "", product)
     data, error = None, ""
     for attempt in range(2):  # yaroqsiz JSON bo'lsa bir marta qayta so'raymiz
         ask = prompt if not attempt else prompt + "\n\nIMPORTANT: answer with ONE valid JSON object only, keep texts short."
         # auto rejimida ikkinchi urinish darhol zaxira modelga (Claude) boradi
-        text, error = services.ai_complete(db, system, ask, json_mode=True, max_tokens=8192, task="creative",
+        text, error = services.ai_complete(db, system, ask, json_mode=True, max_tokens=4096, task="creative",
                                            prefer_backup=bool(attempt))
         if not text:
             log.warning("content generate (%s) AI error: %s", kind, error)

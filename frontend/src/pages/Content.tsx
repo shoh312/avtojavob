@@ -271,6 +271,13 @@ function CarouselView({ draft, photo, onSaved }: { draft: Draft; photo: string; 
                 {LAYOUTS.map(l => <option key={l} value={l}>{l}</option>)}
               </select>
               <input className="input text-[13px] font-semibold" value={s.title} maxLength={120} onChange={e => edit(i, { title: e.target.value })} />
+              {lay === 'list' && (
+                <div className="flex gap-1.5">
+                  {([['', '01'], ['pos', '✓'], ['neg', '✕']] as const).map(([v, l]) => (
+                    <button key={v} onClick={() => edit(i, { tone: v })} className={`flex-1 rounded-lg border py-1 text-[12.5px] font-bold ${(s.tone || '') === v ? 'border-brand-300 bg-brand-50 text-brand-700' : 'border-line hover:bg-soft'}`}>{l}</button>
+                  ))}
+                </div>
+              )}
               {(lay === 'number' || lay === 'cta') && <input className="input text-[13px]" value={s.big || ''} maxLength={16} placeholder="87% / СТАРТ" onChange={e => edit(i, { big: e.target.value })} />}
               {['list', 'steps', 'compare'].includes(lay)
                 ? <textarea className="input resize-y text-[12.5px]" rows={4} value={(s.items || []).join('\n')} onChange={e => edit(i, { items: e.target.value.split('\n').slice(0, 6) })} />

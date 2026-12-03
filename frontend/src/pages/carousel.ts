@@ -1,6 +1,6 @@
 /** Karusel slaydlarini canvas'da chizish. AI dizaynni tanlaydi (layout, palitra, shrift, bezak) — chizish shu yerda. */
 
-export type Slide = { layout?: string; title: string; body: string; items?: string[]; big?: string; highlight?: string; emoji?: string }
+export type Slide = { layout?: string; title: string; body: string; items?: string[]; big?: string; highlight?: string; emoji?: string; tone?: string }
 export type Style = { palette: string; font: string; decor: string; bg?: string; bg_image?: string }
 
 type Pal = { bg: [string, string]; text: string; body: string; accent: string; onAccent: string; muted: string; card: string; mark?: string }
@@ -221,163 +221,194 @@ function background(ctx: Ctx, pal: Pal, decor: string, i: number, bg: string, ph
   ctx.restore()
 }
 
+/** Yuqorida: akkaunt nomi (pill) va "01 / 07"; pastda: progress chizig'i va "suring" o'qi. */
 function chrome(ctx: Ctx, pal: Pal, body: string, i: number, total: number, handle: string, last: boolean) {
-  ctx.fillStyle = pal.muted
-  ctx.font = `600 30px "${body}", ${FALLBACK}`
-  ctx.textBaseline = 'alphabetic'
-  if (handle) ctx.fillText(`@${handle}`, PAD, 112)
-  ctx.textAlign = 'right'
-  ctx.fillText(`${i + 1}/${total}`, W - PAD, 112)
-  ctx.textAlign = 'left'
-  // pastda: nuqtalar va "suring" o'qi
-  const dot = 12, gap = 12
-  for (let k = 0; k < total; k++) {
-    ctx.fillStyle = k === i ? pal.text : pal.muted
-    ctx.globalAlpha = k === i ? 1 : 0.5
-    rrect(ctx, PAD + k * (dot + gap) + (k > i ? 22 : 0), H - 116, k === i ? 34 : dot, dot, dot / 2)
-    ctx.fill()
-  }
-  ctx.globalAlpha = 1
-  if (!last) {
+  ctx.textBaseline = 'middle'
+  if (handle) {
+    ctx.font = `600 29px "${body}", ${FALLBACK}`
+    const tw = ctx.measureText(`@${handle}`).width
+    ctx.fillStyle = pal.card
+    rrect(ctx, PAD - 8, 78, tw + 78, 58, 29); ctx.fill()
+    ctx.fillStyle = pal.accent === pal.text ? pal.muted : pal.accent
+    ctx.beginPath(); ctx.arc(PAD + 22, 107, 9, 0, Math.PI * 2); ctx.fill()
     ctx.fillStyle = pal.text
-    ctx.beginPath(); ctx.arc(W - PAD - 36, H - 110, 36, 0, Math.PI * 2); ctx.fill()
+    ctx.fillText(`@${handle}`, PAD + 44, 108)
+  }
+  ctx.font = `700 28px "${body}", ${FALLBACK}`
+  ctx.textAlign = 'right'
+  ctx.fillStyle = pal.muted
+  const two = (n: number) => String(n).padStart(2, '0')
+  ctx.fillText(`${two(i + 1)} / ${two(total)}`, W - PAD, 108)
+  ctx.textAlign = 'left'
+  const y = H - 110, bw = last ? CW : CW - 120
+  ctx.fillStyle = pal.muted
+  ctx.globalAlpha = 0.35
+  rrect(ctx, PAD, y - 3, bw, 6, 3); ctx.fill()
+  ctx.globalAlpha = 1
+  ctx.fillStyle = pal.text
+  rrect(ctx, PAD, y - 3, Math.max(12, bw * (i + 1) / total), 6, 3); ctx.fill()
+  if (!last) {
+    const cx = W - PAD - 36, cy = y
+    ctx.fillStyle = pal.text
+    ctx.beginPath(); ctx.arc(cx, cy, 36, 0, Math.PI * 2); ctx.fill()
     ctx.strokeStyle = pal.bg[1]
     ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.lineJoin = 'round'
-    const cx = W - PAD - 36, cy = H - 110
     ctx.beginPath(); ctx.moveTo(cx - 13, cy); ctx.lineTo(cx + 13, cy); ctx.moveTo(cx + 3, cy - 11); ctx.lineTo(cx + 14, cy); ctx.lineTo(cx + 3, cy + 11); ctx.stroke()
   }
 }
 
 // ---------------------------------------------------------------- slayd turlari
-// Har bir tur avval o'lchanadi (draw=false), so'ng vertikal markazga chiziladi.
+// Har bir tur avval o'lchanadi (draw=false). Masshtab k slayd maydonini to'ldiradigan eng katta qiymatga tanlanadi —
+// qisqa matn katta va o'qishli, uzun matn sig'adi; bo'sh "teshik" qolmaydi.
 
-type Env = { ctx: Ctx; pal: Pal; head: { f: string; w: number }; body: { f: string; w: number }; hl: Set<string>; img: HTMLImageElement | null }
+type Env = { ctx: Ctx; pal: Pal; head: { f: string; w: number }; body: { f: string; w: number }; hl: Set<string>; img: HTMLImageElement | null; k: number; handle: string }
 type Block = (e: Env, s: Slide, y: number, draw: boolean) => number
+const Z = (e: Env, v: number) => Math.round(v * e.k)
+const spacing = (ctx: Ctx, px: number) => { (ctx as unknown as { letterSpacing: string }).letterSpacing = `${px}px` }
 
 function emojiLine(e: Env, s: Slide, y: number, draw: boolean, size: number, center = false) {
   if (!s.emoji) return 0
+  const z = Z(e, size)
   if (draw) {
-    e.ctx.font = `${size}px 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', ${FALLBACK}`
+    e.ctx.font = `${z}px 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', ${FALLBACK}`
     e.ctx.textBaseline = 'top'
     e.ctx.textAlign = center ? 'center' : 'left'
     e.ctx.fillText(s.emoji, center ? W / 2 : PAD, y)
     e.ctx.textAlign = 'left'
   }
-  return size * 1.25 + 10
+  return z * 1.2 + Z(e, 24)
 }
 
 function title(e: Env, text: string, y: number, draw: boolean, size: number, min: number, maxLines: number, align: 'left' | 'center' = 'left') {
   if (!text) return 0
-  const t = fit(e.ctx, text, e.head.f, e.head.w, size, min, maxLines, CW, 1.1)
+  spacing(e.ctx, -Z(e, size) * 0.02)  // sarlavhalar zichroq — "jurnal" ko'rinishi
+  const t = fit(e.ctx, text, e.head.f, e.head.w, Z(e, size), Z(e, min), maxLines, CW, 1.08)
   if (draw) drawLines(e.ctx, t.ls, t.f, PAD, y, { color: e.pal.text, accent: e.pal.accent, mark: e.pal.mark, hl: e.hl, align })
+  spacing(e.ctx, 0)
   return t.h
 }
 
 function para(e: Env, text: string, y: number, draw: boolean, size: number, min: number, maxLines: number, align: 'left' | 'center' = 'left', color?: string) {
   if (!text) return 0
-  const t = fit(e.ctx, text, e.body.f, e.body.w, size, min, maxLines, CW, 1.38)
+  const t = fit(e.ctx, text, e.body.f, e.body.w, Z(e, size), Z(e, min), maxLines, CW, 1.4)
   if (draw) drawLines(e.ctx, t.ls, t.f, PAD, y, { color: color || e.pal.body, align })
   return t.h
 }
 
+function bar(e: Env, y: number, draw: boolean, center = false) {
+  if (draw) { e.ctx.fillStyle = e.pal.accent; rrect(e.ctx, center ? (W - Z(e, 96)) / 2 : PAD, y, Z(e, 96), Z(e, 12), Z(e, 6)); e.ctx.fill() }
+  return Z(e, 12) + Z(e, 40)
+}
+
 const cover: Block = (e, s, y, d) => {
-  let h = emojiLine(e, s, y, d, 120)
-  h += title(e, s.title, y + h, d, 116, 60, 6)
-  if (s.body) h += 44 + para(e, s.body, y + h + 44, d, 46, 32, 4)
+  let h = s.emoji ? emojiLine(e, s, y, d, 104) : bar(e, y, d)
+  h += title(e, s.title, y + h, d, 118, 64, 6)
+  if (s.body) h += Z(e, 44) + para(e, s.body, y + h + Z(e, 44), d, 46, 34, 4)
   return h
 }
 
 const text: Block = (e, s, y, d) => {
-  let h = emojiLine(e, s, y, d, 84)
-  if (d) { e.ctx.fillStyle = e.pal.accent; rrect(e.ctx, PAD, y + h, 96, 12, 6); e.ctx.fill() }
-  h += 52
-  h += title(e, s.title, y + h, d, 84, 48, 4)
-  if (s.body) h += 40 + para(e, s.body, y + h + 40, d, 46, 30, 10)
+  let h = bar(e, y, d)
+  h += title(e, s.title, y + h, d, 84, 50, 4)
+  if (s.body) h += Z(e, 40) + para(e, s.body, y + h + Z(e, 40), d, 46, 34, 10)
   return h
 }
 
+/** list: tone pos — ✓, neg — ✕, bo'sh — 01, 02…; steps — raqamli doiralar va ular orasida chiziq. */
 function itemsBlock(e: Env, s: Slide, y: number, d: boolean, kind: 'list' | 'steps') {
   const items = s.items || []
-  const size = items.length > 4 ? 38 : 42
-  const tx = PAD + 112, tw = CW - 112 - 28
+  const size = items.length > 4 ? 40 : 46
+  const r = Z(e, 34), tx = PAD + Z(e, 112), tw = CW - Z(e, 112) - Z(e, 28)
+  const gap = Z(e, kind === 'list' ? 20 : 28)
   let h = 0
   items.forEach((it, k) => {
-    const t = fit(e.ctx, it, e.body.f, Math.max(e.body.w, 600), size, 28, 3, tw, 1.3)
-    const ch = Math.max(t.h + 56, 112)
+    const t = fit(e.ctx, it, e.body.f, Math.max(e.body.w, 600), Z(e, size), Z(e, 30), 3, tw, 1.3)
+    const ch = Math.max(t.h + Z(e, 56), Z(e, 112))
     if (d) {
-      const cy = y + h + (kind === 'steps' ? 56 : ch / 2)
-      if (kind === 'list') { e.ctx.fillStyle = e.pal.card; rrect(e.ctx, PAD, y + h, CW, ch, 28); e.ctx.fill() }
-      else if (k < items.length - 1) {  // qadamlar orasidagi chiziq: shu doiradan keyingisigacha
+      const cy = y + h + (kind === 'steps' ? Z(e, 56) : ch / 2)
+      if (kind === 'list') { e.ctx.fillStyle = e.pal.card; rrect(e.ctx, PAD, y + h, CW, ch, Z(e, 28)); e.ctx.fill() }
+      else if (k < items.length - 1) {
         e.ctx.fillStyle = e.pal.muted; e.ctx.globalAlpha = 0.5
-        e.ctx.fillRect(PAD + 54, cy + 42, 4, ch + 28 - 84); e.ctx.globalAlpha = 1
+        e.ctx.fillRect(PAD + Z(e, 56) - 2, cy + r + 8, 4, ch + gap - 2 * r - 16); e.ctx.globalAlpha = 1
       }
-      e.ctx.fillStyle = e.pal.accent
-      e.ctx.beginPath(); e.ctx.arc(PAD + 56, cy, 34, 0, Math.PI * 2); e.ctx.fill()
-      e.ctx.fillStyle = e.pal.onAccent
-      e.ctx.font = `800 34px "${e.head.f}", ${FALLBACK}`
+      const tone = kind === 'steps' ? 'num' : s.tone === 'pos' ? 'pos' : s.tone === 'neg' ? 'neg' : 'idx'
+      const mx = PAD + Z(e, 56)
       e.ctx.textAlign = 'center'; e.ctx.textBaseline = 'middle'
-      e.ctx.fillText(kind === 'steps' ? String(k + 1) : '✓', PAD + 56, cy + 2)
+      if (tone === 'idx') {  // 01, 02 — doirasiz, urg'u rangida
+        e.ctx.fillStyle = e.pal.accent === e.pal.text ? e.pal.muted : e.pal.accent
+        e.ctx.font = `800 ${Z(e, 40)}px "${e.head.f}", ${FALLBACK}`
+        e.ctx.fillText(String(k + 1).padStart(2, '0'), mx, cy + 2)
+      } else {
+        e.ctx.fillStyle = tone === 'neg' ? e.pal.card : e.pal.accent
+        e.ctx.beginPath(); e.ctx.arc(mx, cy, r, 0, Math.PI * 2); e.ctx.fill()
+        e.ctx.fillStyle = tone === 'neg' ? (e.pal.accent === e.pal.text ? e.pal.text : e.pal.accent) : e.pal.onAccent
+        e.ctx.font = `800 ${Z(e, 34)}px "${e.head.f}", ${FALLBACK}`
+        e.ctx.fillText(tone === 'num' ? String(k + 1) : tone === 'pos' ? '✓' : '✕', mx, cy + 2)
+      }
       e.ctx.textAlign = 'left'
-      drawLines(e.ctx, t.ls, t.f, tx, y + h + (kind === 'steps' ? 28 : (ch - t.h) / 2), { color: e.pal.text }, tw)
+      drawLines(e.ctx, t.ls, t.f, tx, y + h + (kind === 'steps' ? Z(e, 56) - t.f.size * 0.7 : (ch - t.h) / 2), { color: e.pal.text }, tw)
     }
-    h += ch + (kind === 'list' ? 20 : 28)
+    h += ch + gap
   })
-  return h
+  return h - gap
 }
 
 const listB: Block = (e, s, y, d) => {
-  let h = emojiLine(e, s, y, d, 72)
-  h += title(e, s.title, y + h, d, 76, 46, 3)
-  return h + 48 + itemsBlock(e, s, y + h + 48, d, 'list')
+  const h = title(e, s.title, y, d, 78, 46, 3)
+  return h + Z(e, 48) + itemsBlock(e, s, y + h + Z(e, 48), d, 'list')
 }
 const stepsB: Block = (e, s, y, d) => {
-  let h = emojiLine(e, s, y, d, 72)
-  h += title(e, s.title, y + h, d, 76, 46, 3)
-  return h + 52 + itemsBlock(e, s, y + h + 52, d, 'steps')
+  const h = title(e, s.title, y, d, 78, 46, 3)
+  return h + Z(e, 52) + itemsBlock(e, s, y + h + Z(e, 52), d, 'steps')
 }
 
 const numberB: Block = (e, s, y, d) => {
-  const big = fit(e.ctx, s.big || '', e.head.f, e.head.w, 300, 120, 1, CW, 1)
+  spacing(e.ctx, -Z(e, 300) * 0.03)
+  const big = fit(e.ctx, s.big || '', e.head.f, e.head.w, Z(e, 300), 120, 1, CW, 1)
   if (d) drawLines(e.ctx, big.ls, big.f, PAD, y, { color: e.pal.accent === e.pal.text ? e.pal.text : e.pal.accent })
-  let h = big.h + 36
+  spacing(e.ctx, 0)
+  let h = big.h + Z(e, 36)
   h += title(e, s.title, y + h, d, 76, 46, 3)
-  if (s.body) h += 36 + para(e, s.body, y + h + 36, d, 44, 30, 6)
+  if (s.body) h += Z(e, 36) + para(e, s.body, y + h + Z(e, 36), d, 44, 32, 6)
   return h
 }
 
 const quoteB: Block = (e, s, y, d) => {
   if (d) {
     e.ctx.fillStyle = e.pal.accent
-    e.ctx.font = `700 280px "Playfair Display", Georgia, serif`
+    e.ctx.font = `700 ${Z(e, 280)}px "Playfair Display", Georgia, serif`
     e.ctx.textBaseline = 'top'
-    e.ctx.fillText('“', PAD - 10, y - 40)
+    e.ctx.fillText('“', PAD - 10, y - Z(e, 40))
   }
-  let h = 170
-  const q = fit(e.ctx, s.body || s.title, e.head.f, Math.min(e.head.w, 700), 64, 38, 8, CW, 1.25)
+  let h = Z(e, 170)
+  spacing(e.ctx, -Z(e, 64) * 0.01)
+  const q = fit(e.ctx, s.body || s.title, e.head.f, Math.min(e.head.w, 700), Z(e, 64), Z(e, 40), 8, CW, 1.25)
   if (d) drawLines(e.ctx, q.ls, q.f, PAD, y + h, { color: e.pal.text, accent: e.pal.accent, mark: e.pal.mark, hl: e.hl })
+  spacing(e.ctx, 0)
   h += q.h
-  if (s.body && s.title) h += 44 + para(e, `— ${s.title}`, y + h + 44, d, 38, 28, 2, 'left', e.pal.muted)
+  if (s.body && s.title) h += Z(e, 44) + para(e, `— ${s.title}`, y + h + Z(e, 44), d, 38, 28, 2, 'left', e.pal.muted)
   return h
 }
 
 const compareB: Block = (e, s, y, d) => {
-  let h = title(e, s.title, y, d, 76, 46, 3) + 48
+  let h = title(e, s.title, y, d, 78, 46, 3) + Z(e, 48)
   const [bad, good] = s.items || []
+  const tx = PAD + Z(e, 130), tw = CW - Z(e, 130) - Z(e, 40)
   ;[bad, good].forEach((it, k) => {
-    const t = fit(e.ctx, it || '', e.body.f, 600, 44, 30, 4, CW - 190, 1.3)
-    const ch = Math.max(t.h + 72, 150)
+    const t = fit(e.ctx, it || '', e.body.f, 600, Z(e, 44), Z(e, 30), 4, tw, 1.3)
+    const ch = Math.max(t.h + Z(e, 72), Z(e, 150))
     if (d) {
       e.ctx.fillStyle = k ? e.pal.accent : e.pal.card
-      rrect(e.ctx, PAD, y + h, CW, ch, 32); e.ctx.fill()
+      rrect(e.ctx, PAD, y + h, CW, ch, Z(e, 32)); e.ctx.fill()
       e.ctx.fillStyle = k ? e.pal.onAccent : e.pal.muted
-      e.ctx.font = `800 64px "${e.head.f}", ${FALLBACK}`
+      e.ctx.font = `800 ${Z(e, 60)}px "${e.head.f}", ${FALLBACK}`
       e.ctx.textBaseline = 'middle'
-      e.ctx.fillText(k ? '✓' : '✕', PAD + 44, y + h + ch / 2 + 2)
-      drawLines(e.ctx, t.ls, t.f, PAD + 140, y + h + (ch - t.h) / 2, { color: k ? e.pal.onAccent : e.pal.body }, CW - 190)
+      e.ctx.fillText(k ? '✓' : '✕', PAD + Z(e, 44), y + h + ch / 2 + 2)
+      drawLines(e.ctx, t.ls, t.f, tx, y + h + (ch - t.h) / 2, { color: k ? e.pal.onAccent : e.pal.body }, tw)
     }
-    h += ch + 24
+    h += ch + Z(e, 24)
   })
-  return h
+  return h - Z(e, 24)
 }
 
 const photoB: Block = (e, s, y, d) => {
@@ -392,31 +423,35 @@ const photoB: Block = (e, s, y, d) => {
     e.ctx.drawImage(img, (img.width - sw) / 2, (img.height - sh) / 2, sw, sh, PAD, y, CW, ih)
     e.ctx.restore()
   }
-  let h = ih + 52
+  let h = ih + Z(e, 52)
   h += title(e, s.title, y + h, d, 80, 46, 3)
-  if (s.body) h += 30 + para(e, s.body, y + h + 30, d, 42, 30, 4)
+  if (s.body) h += Z(e, 30) + para(e, s.body, y + h + Z(e, 30), d, 42, 30, 4)
   return h
 }
 
 const ctaB: Block = (e, s, y, d) => {
-  let h = emojiLine(e, s, y, d, 140, true)
+  let h = s.emoji ? emojiLine(e, s, y, d, 120, true) : bar(e, y, d, true)
   h += title(e, s.title, y + h, d, 92, 52, 4, 'center')
-  if (s.body) h += 36 + para(e, s.body, y + h + 36, d, 44, 30, 5, 'center')
+  if (s.body) h += Z(e, 36) + para(e, s.body, y + h + Z(e, 36), d, 44, 32, 5, 'center')
   if (s.big) {
-    h += 60
-    const t = fit(e.ctx, s.big, e.head.f, e.head.w, 72, 40, 1, CW - 160, 1)
-    const bw = Math.min(CW, e.ctx.measureText(s.big).width + 140), bh = t.f.size + 70
+    h += Z(e, 60)
+    spacing(e.ctx, 2)
+    const t = fit(e.ctx, s.big, e.head.f, e.head.w, Z(e, 72), Z(e, 40), 1, CW - 160, 1)
+    const bw = Math.min(CW, e.ctx.measureText(s.big).width + Z(e, 140)), bh = t.f.size + Z(e, 70)
     if (d) {
       e.ctx.fillStyle = e.pal.accent
       rrect(e.ctx, (W - bw) / 2, y + h, bw, bh, bh / 2); e.ctx.fill()
-      drawLines(e.ctx, t.ls, t.f, PAD, y + h + 35, { color: e.pal.onAccent, align: 'center' })
+      drawLines(e.ctx, t.ls, t.f, PAD, y + h + Z(e, 35), { color: e.pal.onAccent, align: 'center' })
     }
+    spacing(e.ctx, 0)
     h += bh
   }
+  if (e.handle) h += Z(e, 40) + para(e, `@${e.handle}`, y + h + Z(e, 40), d, 36, 28, 1, 'center', e.pal.muted)
   return h
 }
 
 const BLOCKS: Record<string, Block> = { cover, text, list: listB, steps: stepsB, number: numberB, quote: quoteB, compare: compareB, photo: photoB, cta: ctaB }
+const MAX_K: Record<string, number> = { cover: 1.1, cta: 1.12, number: 1.12, photo: 1.1, quote: 1.15 }
 
 export function layoutOf(s: Slide, i: number, total: number) {
   if (s.layout && BLOCKS[s.layout]) return s.layout
@@ -429,12 +464,21 @@ export function drawSlide(cv: HTMLCanvasElement, s: Slide, i: number, total: num
   cv.width = W; cv.height = H
   const pal = PALETTES[style.palette] || PALETTES.brand
   const font = FONTS[style.font] || FONTS.modern
-  const e: Env = { ctx, pal, head: { f: font.head, w: font.headW }, body: { f: font.body, w: font.bodyW }, img,
+  const lay = layoutOf(s, i, total)
+  const e: Env = { ctx, pal, head: { f: font.head, w: font.headW }, body: { f: font.body, w: font.bodyW }, img, k: 1, handle,
     hl: new Set((s.highlight || '').split(/\s+/).map(norm).filter(Boolean)) }
+  // emoji faqat muqova va yakuniy slaydda — ichki slaydlarda "arzon" ko'rinadi
+  const slide = lay === 'cover' || lay === 'cta' ? s : { ...s, emoji: '' }
   background(ctx, pal, style.decor, i, style.bg || 'gradient', bgImg)
-  const block = BLOCKS[layoutOf(s, i, total)]
-  const h = block(e, s, TOP, false)
-  const y = Math.max(TOP, TOP + (BOTTOM - TOP - h) / 2)
-  block(e, s, y, true)
+  const block = BLOCKS[lay]
+  const avail = BOTTOM - TOP
+  let h = 0
+  for (let k = MAX_K[lay] ?? 1.35; ; k = Math.round((k - 0.05) * 100) / 100) {
+    e.k = k
+    h = block(e, slide, TOP, false)
+    if (h <= avail || k <= 0.75) break
+  }
+  const y = Math.max(TOP, TOP + (avail - h) / 2)
+  block(e, slide, y, true)
   chrome(ctx, pal, font.body, i, total, handle, i === total - 1)
 }
