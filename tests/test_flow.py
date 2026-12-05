@@ -1147,6 +1147,19 @@ def test_ai_content_assistant(client, monkeypatch):
     sl = content.normalize("carousel", {"slides": [{"title": "A"}, {"layout": "list", "title": "B", "items": ["x", "y"], "tone": "neg"},
                                                    {"layout": "list", "title": "C", "items": ["x", "y"], "tone": "bad"}, {"title": "D"}]})["slides"]
     assert [x["tone"] for x in sl] == ["", "neg", "", ""]
+    # bitta post (poster): rasm, logo, ikonkalar; begona rasm va noma'lum ikonka qabul qilinmaydi
+    r = client.post("/api/content/generate", json={"account_id": acc, "kind": "carousel", "topic": "Kurs", "slides": 1,
+                                                    "photo": "/uploads/1-a.png", "logo": "https://evil.example/x.png"}, headers=H).json()
+    assert "ONE Instagram advertising post" in seen["system"] and "photo of a person" in seen["system"]
+    assert len(r["data"]["slides"]) == 1 and r["data"]["slides"][0]["layout"] == "poster"
+    assert r["data"]["style"]["photo"] == "/uploads/1-a.png" and "logo" not in r["data"]["style"]
+    d = content.normalize("carousel", {"slides": [
+        {"layout": "hero", "title": "A", "badges": [{"icon": "rocket", "text": "Tez"}, {"icon": "nope", "text": "B"}, {"text": ""}], "image": "http://x.y/z.png"},
+        {"layout": "features", "title": "B", "items": ["x", "y"], "icon": "brain"},
+        {"layout": "features", "title": "C"}, {"title": "D"}]}, 12)["slides"]
+    assert d[0]["layout"] == "hero" and d[0]["badges"] == [{"icon": "rocket", "text": "Tez"}, {"icon": "check", "text": "B"}] and "image" not in d[0]
+    assert d[1]["layout"] == "features" and [b["text"] for b in d[1]["badges"]] == ["x", "y"] and d[1]["icon"] == "brain"
+    assert d[2]["layout"] == "text" and d[3]["layout"] == "cta"
     tries = []
     monkeypatch.setattr(services, "ai_complete", lambda *a, **k: tries.append(1) or ("json emas", None))
     r = client.post("/api/content/generate", json={"account_id": acc, "kind": "hooks", "topic": "t"}, headers=H).json()
@@ -1158,7 +1171,7 @@ def test_ai_content_assistant(client, monkeypatch):
     assert client.post("/api/content/generate", json={"account_id": acc, "kind": "hooks", "topic": "t"}, headers=H).status_code == 429
 
     assert client.delete(f"/api/content/{cid}", headers=H).json()["ok"]
-    assert len(client.get(f"/api/content?account_id={acc}").json()["items"]) == 2
+    assert len(client.get(f"/api/content?account_id={acc}").json()["items"]) == 3  # hooks, reels, post
 
 
 def test_plan_limits(client, monkeypatch):

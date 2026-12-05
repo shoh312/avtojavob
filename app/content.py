@@ -47,7 +47,10 @@ PALETTES = {
     "ocean": "deep blue with yellow accent — services, education, finance, trust",
     "sunset": "orange-to-pink gradient — fashion, beauty, lifestyle, young audience",
     "mono": "black & white minimal — luxury, design, clothing, expert",
-    "lavender": "soft lavender with purple — kids, gifts, flowers, gentle",
+    "lavender": "light lavender with deep purple — kids, gifts, flowers, courses, gentle",
+    "royal": "light airy background with royal blue — education, IT, courses, clinics, corporate",
+    "forest": "light background with deep green — courses, finance, eco, agro, premium calm",
+    "teal": "light background with teal — medicine, tech, AI, science",
 }
 FONTS = {
     "modern": "Montserrat — clean and confident (default choice)",
@@ -55,13 +58,21 @@ FONTS = {
     "elegant": "Playfair Display serif — premium, beauty, fashion",
     "playful": "Rubik rounded — friendly, kids, food",
 }
-DECORS = ("blobs", "grid", "lines", "none")
+DECORS = ("blobs", "halftone", "grid", "lines", "none")
 BGS = ("gradient", "solid", "glow", "split", "mesh", "photo")
 BG_IMAGE = re.compile(r"^(https?://[^\s\"'<>]+)?/uploads/[\w.-]+$")
-LAYOUTS = ("cover", "text", "list", "steps", "number", "quote", "compare", "photo", "cta")
+LAYOUTS = ("poster", "hero", "cover", "text", "list", "steps", "features", "number", "quote", "compare", "photo", "cta")
+# Ikonkalar (frontend/src/pages/icons.ts bilan bir xil ro'yxat)
+ICONS = tuple("""check shield-check lock monitor laptop code database rocket target trophy award graduation-cap book-open
+calendar-clock clock users user briefcase trending-up chart-column brain cpu sparkles heart star gift truck package
+shopping-bag credit-card wallet percent tag phone message-circle send map-pin house wrench leaf zap smile camera scissors
+utensils coffee baby dumbbell stethoscope globe lightbulb thumbs-up badge-check headphones car plane palette shirt gem
+flower-2 pill syringe hammer building-2 school calculator languages music video mic pen-tool scale hand-heart shield
+thermometer droplet sun""".split())
 
 
 def system_prompt(kind: str, lang: str, goal: str, *, slides: int = 7, seconds: int = 30, has_photo: bool = False) -> str:
+    """slides == 1 — bitta reklama posti (poster)."""
     language = LANG_NAMES.get(lang, "Russian")
     goal_text = GOALS.get(goal, GOALS["sell"])
     head = f"""You are a senior Instagram content strategist and copywriter for small businesses in Central Asia.
@@ -83,9 +94,39 @@ Task: write a Reels script of about {seconds} seconds.
 JSON: {{"title": "...", "duration": "{seconds} s", "hooks": ["...", "...", "..."],
 "scenes": [{{"time": "0-3 s", "visual": "...", "voice": "...", "text": "..."}}],
 "cta": "...", "caption": "...", "hashtags": ["#..."], "tips": ["2-3 short filming tips"]}}"""
-    photo = ('\n- The focus product has a photo: use layout "photo" for slide 1 or 2 to show it.' if has_photo else "")
+    photo = ('\n- A photo (person or product) IS available: use "hero" for slide 1, and "photo" once in the middle if it fits.'
+             if has_photo else '\n- No photo is available: do not use "hero" or "photo".')
     palettes = "\n".join(f'  - "{k}": {v}' for k, v in PALETTES.items())
     fonts = "\n".join(f'  - "{k}": {v}' for k, v in FONTS.items())
+    icons = " ".join(ICONS)
+    style_rules = f"""Overall style — pick what fits this business, niche and mood:
+- "palette", one of:
+{palettes}
+- "font", one of:
+{fonts}
+- "decor", one of: "blobs" (soft circles), "halftone" (dotted corner, modern ad look), "grid" (dot grid), "lines" (diagonal stripes), "none".
+- "bg" (background), one of: "gradient" (smooth two-tone), "solid" (flat, minimal), "glow" (dark with a light glow),
+  "split" (diagonal two-color split), "mesh" (soft blurred color spots, trendy).
+Icons: wherever a field asks for an icon, use one of: {icons}"""
+    if slides == 1:
+        return head + f"""
+Task: write AND design ONE Instagram advertising post (a single image) like a professional agency poster. You are also the art director.
+It uses layout "poster": big headline at the top, a colored panel on the left with the program/offer, a {"photo of a person or product" if has_photo else "large icon illustration"} on the right with up to 4 icon badges.
+Fields:
+- "title": the offer / course / product name, max 6 words (rendered in CAPITALS). "highlight": 1-3 key words of it to paint in the accent color.
+- "body": a punchy subtitle / promise, max 7 words.
+- "kicker": heading of the panel list (e.g. "Course program", "What you get"), max 3 words. "icon": an icon for it.
+- "items": 4-6 points of the program / offer, max 5 words each.
+- "note": one practical line (schedule, duration, address, price, delivery…), max 12 words. "note_icon": an icon for it.
+- "big": call to action button text, max 5 words (e.g. "Start today", "Write to Direct").
+- "badges": 3-4 benefits, each {{"icon": "...", "text": "max 2 words"}}.
+- Caption: 3-6 short lines selling the offer and ending with the CTA. 8-15 hashtags.
+Light palettes (royal, forest, teal, lavender, cream, mint, mono) with decor "halftone" and bg "solid" or "gradient" look most like professional ads.
+{style_rules}
+JSON: {{"title": "...", "style": {{"palette": "...", "font": "...", "decor": "...", "bg": "..."}},
+"slides": [{{"layout": "poster", "title": "...", "highlight": "...", "body": "...", "kicker": "...", "icon": "...", "items": ["..."],
+"note": "...", "note_icon": "...", "big": "...", "badges": [{{"icon": "...", "text": "..."}}]}}],
+"caption": "...", "hashtags": ["#..."]}}"""
     return head + f"""
 Task: write AND design an Instagram carousel of exactly {slides} slides. You are also the art director.
 Content rules:
@@ -94,8 +135,10 @@ Content rules:
 - Last slide = CTA that fits the goal (save / share / comment a keyword / DM).
 - Caption: 2-5 short lines ending with the CTA. 8-15 hashtags.
 Design rules — choose for each slide the layout that fits its content best, and VARY layouts (never 3 identical in a row):
-  - "cover": slide 1 only. Huge title, optional short body, one emoji.
-  - "text": a title and a paragraph.
+  - "cover": slide 1 only. Huge title, optional short body, one emoji (or an "icon" instead).
+  - "hero": slide 1 only, with a photo. Title, short subtitle in "body", 2-4 "badges" (icon + max 3 words) shown next to the photo.
+  - "text": a title and a paragraph; optional "icon" above the title.
+  - "features": a title and 3-4 "badges" ({{"icon": "...", "text": "max 6 words"}}) — benefits, what's included, why us.
   - "list": a title and 3-5 short "items" (tips, reasons, features). Set "tone": "pos" for benefits/advantages (✓),
     "neg" for mistakes/problems/myths (✕), or "" for neutral tips (numbered 01, 02…).
   - "steps": a title and 3-5 sequential "items" (how-to, order process).
@@ -105,19 +148,14 @@ Design rules — choose for each slide the layout that fits its content best, an
   - "photo": product photo + title + short body (only if a photo is available).
   - "cta": last slide only. Title, short body, and the keyword to comment / action in "big" (max 2 words).{photo}
 - "highlight": 1-2 words from the title to paint in the accent color.
+- "icon": an icon name (see the list below) for slides where a symbol helps; never invent names.
 - "emoji": ONLY for the first and the last slide (one fitting emoji or ""); inner slides: "" — clean, professional look.
 - Copy quality: every title is a complete, punchy thought (not a label like "Tips"); list items are parallel in form;
   no filler words, no exclamation spam, don't repeat the title's words in the body.
-Overall style — pick what fits this business, niche and mood:
-- "palette", one of:
-{palettes}
-- "font", one of:
-{fonts}
-- "decor", one of: "blobs" (soft circles), "grid" (dot grid), "lines" (diagonal stripes), "none".
-- "bg" (background), one of: "gradient" (smooth two-tone), "solid" (flat, minimal), "glow" (dark with a light glow),
-  "split" (diagonal two-color split), "mesh" (soft blurred color spots, trendy).
+{style_rules}
 JSON: {{"title": "...", "style": {{"palette": "...", "font": "...", "decor": "...", "bg": "..."}},
-"slides": [{{"layout": "...", "title": "...", "body": "...", "items": ["..."], "big": "...", "highlight": "...", "emoji": "...", "tone": ""}}],
+"slides": [{{"layout": "...", "title": "...", "body": "...", "items": ["..."], "big": "...", "highlight": "...", "emoji": "...", "tone": "",
+"icon": "", "badges": [{{"icon": "...", "text": "..."}}]}}],
 "caption": "...", "hashtags": ["#..."]}}"""
 
 
@@ -163,6 +201,26 @@ def _tags(v) -> list[str]:
     return out[:20]
 
 
+def _icon(v) -> str:
+    v = str(v or "").strip().lower()
+    return v if v in ICONS else ""
+
+
+def _img(v) -> str:
+    v = str(v or "")
+    return v if BG_IMAGE.match(v) else ""  # faqat serverimizga yuklangan rasm
+
+
+def _badges(v) -> list[dict]:
+    out = []
+    for b in v if isinstance(v, list) else []:
+        if isinstance(b, str):
+            b = {"text": b}
+        if isinstance(b, dict) and _s(b.get("text"), 60):
+            out.append({"icon": _icon(b.get("icon")) or "check", "text": _s(b.get("text"), 60)})
+    return out[:6]
+
+
 def normalize(kind: str, data: dict, slides: int = 7) -> dict:
     """AI javobini xavfsiz va bir xil ko'rinishga keltiradi."""
     title = _s(data.get("title"), 120)
@@ -191,29 +249,43 @@ def normalize(kind: str, data: dict, slides: int = 7) -> dict:
     for sl in data.get("slides") or []:
         if not isinstance(sl, dict):
             continue
-        items = [_s(x, 160) for x in (sl.get("items") or []) if isinstance(x, (str, int, float)) and _s(x, 160)][:6]
+        items = [_s(x, 160) for x in (sl.get("items") or []) if isinstance(x, (str, int, float)) and _s(x, 160)][:7]
         if not (sl.get("title") or sl.get("body") or items):
             continue
         layout = str(sl.get("layout") or "")
-        out.append({"layout": layout if layout in LAYOUTS else "", "title": _s(sl.get("title"), 120),
-                    "body": _s(sl.get("body"), 400), "items": items, "big": _s(sl.get("big"), 16),
-                    "highlight": _s(sl.get("highlight"), 60), "emoji": _s(sl.get("emoji"), 8),
-                    "tone": sl.get("tone") if sl.get("tone") in ("pos", "neg") else ""})
-    if len(out) < 2:
+        row = {"layout": layout if layout in LAYOUTS else "", "title": _s(sl.get("title"), 120),
+               "body": _s(sl.get("body"), 400), "items": items, "big": _s(sl.get("big"), 40 if layout == "poster" else 16),
+               "highlight": _s(sl.get("highlight"), 60), "emoji": _s(sl.get("emoji"), 8),
+               "tone": sl.get("tone") if sl.get("tone") in ("pos", "neg") else ""}
+        # ixtiyoriy maydonlar — faqat qiymati borlari (JSON ixcham qolsin)
+        extra = {"icon": _icon(sl.get("icon")), "image": _img(sl.get("image")), "kicker": _s(sl.get("kicker"), 40),
+                 "note": _s(sl.get("note"), 160), "note_icon": _icon(sl.get("note_icon")), "badges": _badges(sl.get("badges"))}
+        row.update({k: v for k, v in extra.items() if v})
+        out.append(row)
+    if not out:
         raise ValueError("no slides")
-    out = out[:max(2, min(slides + 2, 12))]
+    single = len(out) == 1 or slides == 1
+    out = out[:1] if single else out[:max(2, min(slides + 2, 12))]
     # yaroqsiz yoki bo'sh turlarni mazmunga qarab tuzatamiz
     for i, sl in enumerate(out):
         lay = sl["layout"]
-        if i == 0 and lay not in ("cover", "photo", "number"):
+        last = i == len(out) - 1
+        if single:
+            lay = lay if lay in ("poster", "hero", "cover", "photo") else "poster"
+        elif i == 0 and lay not in ("cover", "photo", "number", "hero", "poster"):
             lay = "cover"
-        elif i == len(out) - 1 and lay != "cta":
+        elif last and i > 0 and lay not in ("cta", "poster"):
             lay = "cta"
         elif lay in ("list", "steps") and len(sl["items"]) < 2 or lay == "compare" and len(sl["items"]) != 2:
             lay = "text"
         elif lay == "number" and not sl["big"]:
             lay = "text"
-        elif lay in ("cover", "cta", "") and 0 < i < len(out) - 1:
+        elif lay == "features" and len(sl.get("badges", [])) < 2:
+            if len(sl["items"]) >= 2:  # bandlar bor — ikonkali kartochkaga aylantiramiz
+                sl["badges"] = [{"icon": "check", "text": x[:60]} for x in sl["items"][:6]]
+            else:
+                lay = "text"
+        elif lay in ("cover", "cta", "") and 0 < i and not last:
             lay = "list" if len(sl["items"]) >= 2 else "text"
         sl["layout"] = lay
     st = data.get("style") if isinstance(data.get("style"), dict) else {}
@@ -221,11 +293,14 @@ def normalize(kind: str, data: dict, slides: int = 7) -> dict:
              "font": st.get("font") if st.get("font") in FONTS else "modern",
              "decor": st.get("decor") if st.get("decor") in DECORS else "blobs",
              "bg": st.get("bg") if st.get("bg") in BGS else "gradient"}
-    img = str(st.get("bg_image") or "")
+    img = _img(st.get("bg_image"))
     if style["bg"] == "photo":
-        if BG_IMAGE.match(img):  # faqat serverimizdagi yuklangan rasm
+        if img:
             style["bg_image"] = img
         else:
             style["bg"] = "gradient"
+    for k in ("photo", "logo"):  # umumiy rasm (odam / mahsulot) va logotip
+        if _img(st.get(k)):
+            style[k] = _img(st.get(k))
     return {"title": title, "style": style, "slides": out, "caption": _s(data.get("caption"), 2200),
             "hashtags": _tags(data.get("hashtags"))}

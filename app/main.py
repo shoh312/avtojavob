@@ -2417,7 +2417,8 @@ def content_generate(body: dict = Body(...), user: User = Depends(current_user),
     goal = goal if goal in content.GOALS else "sell"
     lang = str(body.get("lang") or user.lang)
     lang = lang if lang in LANGS else "ru"
-    slides = max(3, min(10, int(body.get("slides") or 7)))
+    slides = int(body.get("slides") or 7)
+    slides = 1 if slides == 1 else max(3, min(10, slides))  # 1 — bitta reklama posti
     seconds = max(15, min(90, int(body.get("seconds") or 30)))
     if not services.ai_available(db):
         err("ai_unavailable")
@@ -2433,6 +2434,8 @@ def content_generate(body: dict = Body(...), user: User = Depends(current_user),
             product, has_photo = catalog.catalog_text([p]), bool(p.image)
     if not topic and not product:
         err("empty")
+    photo, logo = content._img(body.get("photo")), content._img(body.get("logo"))  # foydalanuvchi yuklagan rasmlar
+    has_photo = has_photo or bool(photo)
     try:  # akkaunt ovozi uchun so'nggi post matnlari (bo'lmasa ham ishlayveradi)
         captions = [" ".join((m.get("caption") or "").split())[:300]
                     for m in ig.list_media(decrypt(acc.access_token_enc), limit=12) if m.get("caption")]
@@ -2458,6 +2461,10 @@ def content_generate(body: dict = Body(...), user: User = Depends(current_user),
             log.warning("content generate (%s) %s; answer starts: %r", kind, error, text[:300])
     if data is None:
         return JSONResponse({"error": "ai_failed", "detail": error or ""}, status_code=400)
+    if kind == "carousel":
+        for k, v in (("photo", photo), ("logo", logo)):
+            if v:
+                data["style"][k] = v
     params = {"goal": goal, "lang": lang, "slides": slides, "seconds": seconds, "product_id": pid or None}
     d = ContentDraft(account_id=acc.id, kind=kind, topic=topic, params_json=json.dumps(params),
                      data_json=json.dumps(data, ensure_ascii=False))
