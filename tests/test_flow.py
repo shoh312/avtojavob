@@ -1149,6 +1149,10 @@ def test_ai_content_assistant(client, monkeypatch):
     sl = content.normalize("carousel", {"slides": [{"title": "A"}, {"layout": "list", "title": "B", "items": ["x", "y"], "tone": "neg"},
                                                    {"layout": "list", "title": "C", "items": ["x", "y"], "tone": "bad"}, {"title": "D"}]})["slides"]
     assert [x["tone"] for x in sl] == ["", "neg", "", ""]
+    # heshteglar izoh ichida takrorlanmaydi va 5 tadan oshmaydi
+    d = content.normalize("carousel", {"slides": [{"title": "A"}, {"title": "B"}], "hashtags": [f"#t{i}" for i in range(9)],
+                                       "caption": "Salom!" + chr(10) + "Direct'ga yozing" + chr(10) * 2 + "#t1 #T2 #yangi"})
+    assert d["caption"].strip() == "Salom!" + chr(10) + "Direct'ga yozing" and d["hashtags"] == ["#t0", "#t1", "#t2", "#t3", "#t4"]
     # bitta post (poster): rasm, logo, ikonkalar; begona rasm va noma'lum ikonka qabul qilinmaydi
     r = client.post("/api/content/generate", json={"account_id": acc, "kind": "carousel", "topic": "Kurs", "slides": 1,
                                                     "photo": "/uploads/1-a.png", "logo": "/uploads/1-l.png"}, headers=H).json()

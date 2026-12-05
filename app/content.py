@@ -97,7 +97,7 @@ Task: write a Reels script of about {seconds} seconds.
 - 3 alternative hooks; the script itself starts with the first one.
 - Scenes of 2-6 seconds each. For every scene: what is on screen (shot / action, simple enough to film on a phone), the voiceover line, and a SHORT on-screen text (max 6 words).
 - Retain attention: a change every few seconds, a payoff before the end, then a clear CTA that fits the goal (e.g. "write PRICE in comments" or "DM us").
-- Caption: 2-5 short lines, ends with the CTA. 8-15 relevant hashtags (mix of local and niche, no spaces).
+- Caption: 2-5 short lines, ends with the CTA. Exactly 5 relevant hashtags (local + niche, no spaces) ONLY in the "hashtags" field — never put hashtags inside the caption.
 JSON: {{"title": "...", "duration": "{seconds} s", "hooks": ["...", "...", "..."],
 "scenes": [{{"time": "0-3 s", "visual": "...", "voice": "...", "text": "..."}}],
 "cta": "...", "caption": "...", "hashtags": ["#..."], "tips": ["2-3 short filming tips"]}}"""
@@ -124,7 +124,7 @@ Fields:
 - "note": one practical line (schedule, duration, address, price, delivery…), max 12 words. "note_icon": an icon for it.
 - "big": call to action button text, max 5 words (e.g. "Start today", "Write to Direct").
 - "badges": 3-4 benefits, each {{"icon": "...", "text": "max 2 words"}}.
-- Caption: 3-6 short lines selling the offer and ending with the CTA. 8-15 hashtags.
+- Caption: 3-6 short lines selling the offer and ending with the CTA. Exactly 5 relevant hashtags (local + niche, no spaces) ONLY in the "hashtags" field — never put hashtags inside the caption.
 Light palettes (royal, forest, teal, lavender) with decor "halftone" look most like professional ads.
 {style_rules}
 JSON: {{"title": "...", "style": {{"palette": "...", "font": "...", "decor": "...", "bg": "..."}},
@@ -137,7 +137,7 @@ Content rules:
 - Slide 1 = the hook (title max 8 words). It must make people swipe.
 - Middle slides: ONE idea per slide, logical progression. Title max 7 words, body max 30 words, list items max 8 words each.
 - Last slide = CTA that fits the goal (save / share / comment a keyword / DM).
-- Caption: 2-5 short lines ending with the CTA. 8-15 hashtags.
+- Caption: 2-5 short lines ending with the CTA. Exactly 5 relevant hashtags (local + niche, no spaces) ONLY in the "hashtags" field — never put hashtags inside the caption.
 Design rules — the owner's photo and logo are placed automatically. Use ONLY these layouts, VARY them (never 3 identical in a row):
   - "hero": slide 1 only. Title, short subtitle in "body", 2-4 "badges" (icon + max 3 words) shown next to the photo.
   - "photo": the photo + title + short body. Use it once in the middle.
@@ -186,17 +186,32 @@ def _s(v, n: int) -> str:
     return str(v or "").strip()[:n]
 
 
-def _tags(v) -> list[str]:
+MAX_TAGS = 5
+
+
+def _tags(v, extra: list[str] | None = None) -> list[str]:
     items = v if isinstance(v, list) else str(v or "").replace(",", " ").split()
-    out = []
-    for t in items:
-        t = "".join(str(t).split()).strip(",")
-        if not t:
+    out: list[str] = []
+    for t in [*items, *(extra or [])]:
+        t = "".join(str(t).split()).strip(",.")
+        if not t.strip("#"):
             continue
         t = t if t.startswith("#") else "#" + t
-        if t not in out:
+        if t.lower() not in (x.lower() for x in out):  # takror (katta-kichik harfdan qat'i nazar) — bir marta
             out.append(t[:40])
-    return out[:20]
+    return out[:MAX_TAGS]
+
+
+def _caption(data: dict) -> tuple[str, list[str]]:
+    """Izohdan faqat heshteglardan iborat qatorlarni ajratadi — aks holda nusxalashda heshteglar 2 marta chiqadi."""
+    keep, tags = [], []
+    for line in str(data.get("caption") or "").splitlines():
+        words = line.split()
+        if words and all(w.startswith("#") for w in words):
+            tags += words
+        else:
+            keep.append(line)
+    return _s(chr(10).join(keep), 2200), _tags(data.get("hashtags"), tags)
 
 
 def _icon(v) -> str:
@@ -241,8 +256,8 @@ def normalize(kind: str, data: dict, slides: int = 7) -> dict:
             raise ValueError("no scenes")
         hooks = [_s(h if not isinstance(h, dict) else h.get("text"), 300) for h in (data.get("hooks") or [])]
         return {"title": title, "duration": _s(data.get("duration"), 20), "hooks": [h for h in hooks if h][:5],
-                "scenes": scenes[:20], "cta": _s(data.get("cta"), 300), "caption": _s(data.get("caption"), 2200),
-                "hashtags": _tags(data.get("hashtags")), "tips": [_s(x, 200) for x in (data.get("tips") or []) if _s(x, 200)][:5]}
+                "scenes": scenes[:20], "cta": _s(data.get("cta"), 300), "caption": _caption(data)[0],
+                "hashtags": _caption(data)[1], "tips": [_s(x, 200) for x in (data.get("tips") or []) if _s(x, 200)][:5]}
     out = []
     for sl in data.get("slides") or []:
         if not isinstance(sl, dict):
@@ -303,5 +318,5 @@ def normalize(kind: str, data: dict, slides: int = 7) -> dict:
     for k in ("photo", "logo"):  # umumiy rasm (odam / mahsulot) va logotip
         if _img(st.get(k)):
             style[k] = _img(st.get(k))
-    return {"title": title, "style": style, "slides": out, "caption": _s(data.get("caption"), 2200),
-            "hashtags": _tags(data.get("hashtags"))}
+    return {"title": title, "style": style, "slides": out, "caption": _caption(data)[0],
+            "hashtags": _caption(data)[1]}
