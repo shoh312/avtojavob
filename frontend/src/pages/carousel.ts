@@ -37,6 +37,10 @@ export const FONTS: Record<string, { label: string; head: string; headW: number;
 export const DECORS = ['blobs', 'halftone', 'grid', 'lines', 'none'] as const
 export const BGS = ['gradient', 'solid', 'glow', 'split', 'mesh'] as const
 export const LAYOUTS = ['poster', 'hero', 'cover', 'text', 'list', 'steps', 'features', 'number', 'quote', 'compare', 'photo', 'cta'] as const
+/** Foydalanuvchiga ko'rsatiladigan qisqa tanlov (qolganlari — eski qoralamalar uchun) */
+export const EDIT_LAYOUTS = ['hero', 'photo', 'features', 'list', 'text', 'cta'] as const
+export const EDIT_PALETTES = ['royal', 'forest', 'teal', 'lavender', 'brand', 'midnight']
+export const EDIT_FONTS = ['modern', 'bold', 'elegant']
 /** Rasm ishlatadigan turlar */
 export const PHOTO_LAYOUTS = ['poster', 'hero', 'photo']
 export const DEFAULT_STYLE: Style = { palette: 'brand', font: 'modern', decor: 'blobs', bg: 'gradient' }
@@ -490,11 +494,13 @@ function itemsBlock(e: Env, s: Slide, y: number, d: boolean, kind: 'list' | 'ste
 }
 
 const listB: Block = (e, s, y, d) => {
-  const h = title(e, s.title, y, d, 78, 46, 3)
+  let h = s.icon ? mark(e, s, y, d) : 0
+  h += title(e, s.title, y + h, d, 78, 46, 3)
   return h + Z(e, 48) + itemsBlock(e, s, y + h + Z(e, 48), d, 'list')
 }
 const stepsB: Block = (e, s, y, d) => {
-  const h = title(e, s.title, y, d, 78, 46, 3)
+  let h = s.icon ? mark(e, s, y, d) : 0
+  h += title(e, s.title, y + h, d, 78, 46, 3)
   return h + Z(e, 52) + itemsBlock(e, s, y + h + Z(e, 52), d, 'steps')
 }
 

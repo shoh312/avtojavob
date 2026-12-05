@@ -1,12 +1,12 @@
 import { createElement, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, ChevronLeft, ChevronRight, Clapperboard, Image as ImageIcon, Upload, Copy, Download, Film, GalleryHorizontalEnd, Lightbulb, Loader2, Palette, PenLine, Plus, Sparkles, Trash2, Wand2, X } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, Clapperboard, Upload, Copy, Download, Film, GalleryHorizontalEnd, Lightbulb, Loader2, Palette, PenLine, Plus, Sparkles, Trash2, Wand2, X } from 'lucide-react'
 import { api, ApiError } from '../api'
 import { useAuth } from '../auth'
 import { LANGS, useI18n, useTimeAgo, type Lang, type TKey } from '../i18n'
 import { Button, Empty, PageHeader, useToast } from '../components/ui'
 import { Onboarding } from './Home'
 import { uploadImage } from './Products'
-import { BGS, DECORS, DEFAULT_STYLE, FONTS, ICON_NAMES, LAYOUTS, PALETTES, PHOTO_LAYOUTS, H, W, drawSlide, layoutOf, loadFonts, loadImage, type Badge, type Slide, type Style } from './carousel'
+import { DEFAULT_STYLE, EDIT_FONTS, EDIT_LAYOUTS, EDIT_PALETTES, FONTS, ICON_NAMES, PALETTES, PHOTO_LAYOUTS, H, W, drawSlide, layoutOf, loadFonts, loadImage, type Badge, type Slide, type Style } from './carousel'
 import { ICONS } from './icons'
 
 type Kind = 'hooks' | 'reels' | 'carousel'
@@ -286,7 +286,7 @@ function SlideEditor({ s, lay, mainPhoto, onChange }: { s: Slide; lay: string; m
     <div className="space-y-3">
       <Field label={t('cnt.f.title')}>
         <div className="flex gap-2">
-          {['cover', 'text', 'cta', 'poster', 'hero'].includes(lay) && <IconPick value={s.icon || ''} onChange={v => onChange({ icon: v })} />}
+          <IconPick value={s.icon || ''} onChange={v => onChange({ icon: v })} />
           <input className="input text-[13.5px] font-semibold" value={s.title} maxLength={120} onChange={e => onChange({ title: e.target.value })} />
         </div>
       </Field>
@@ -425,47 +425,47 @@ function CarouselView({ draft, photo, onSaved }: { draft: Draft; photo: string; 
           </div>
           <div className="space-y-4 p-4">
             {tab === 'slide' ? <>
-              <Field label={t('cnt.layout')}>
-                <div className="grid grid-cols-3 gap-1">
-                  {LAYOUTS.map(l => (
-                    <button key={l} onClick={() => edit(sel, { layout: l })} className={`truncate rounded-lg border px-1.5 py-1.5 text-[11.5px] font-semibold ${lay === l ? 'border-brand-300 bg-brand-50 text-brand-700' : 'border-line text-ink-2 hover:bg-soft'}`}>{t(`cnt.l.${l}` as TKey)}</button>
-                  ))}
-                </div>
-              </Field>
+              {slides.length > 1 && (
+                <Field label={t('cnt.layout')}>
+                  <div className="grid grid-cols-3 gap-1">
+                    {EDIT_LAYOUTS.map(l => (
+                      <button key={l} onClick={() => edit(sel, { layout: l })} className={`truncate rounded-lg border px-1.5 py-1.5 text-[12px] font-semibold ${lay === l ? 'border-brand-300 bg-brand-50 text-brand-700' : 'border-line text-ink-2 hover:bg-soft'}`}>{t(`cnt.l.${l}` as TKey)}</button>
+                    ))}
+                  </div>
+                </Field>
+              )}
               <SlideEditor s={cur} lay={lay} mainPhoto={mainPhoto} onChange={p => edit(sel, p)} />
             </> : <>
-              <Field label={t('cnt.palette')}>
-                <div className="flex flex-wrap gap-1.5">
-                  {Object.entries(PALETTES).map(([k, p]) => (
-                    <button key={k} onClick={() => setStyle(s => ({ ...s, palette: k }))} title={k}
-                      className={`h-8 w-8 rounded-full border-2 transition ${style.palette === k ? 'scale-110 border-ink' : 'border-line'}`}
-                      style={{ background: `linear-gradient(135deg, ${p.bg[0]} 52%, ${p.accent} 52%)` }} />
-                  ))}
-                </div>
-              </Field>
-              <Field label={t('cnt.font')}>
-                <div className="flex flex-wrap gap-1.5">{Object.entries(FONTS).map(([k, f]) => <button key={k} onClick={() => setStyle(s => ({ ...s, font: k }))} className={chip(style.font === k)} style={{ fontFamily: f.head }}>{f.label}</button>)}</div>
-              </Field>
-              <Field label={t('cnt.bg')}>
-                <div className="flex flex-wrap gap-1.5">
-                  {BGS.map(k => <button key={k} onClick={() => setStyle(s => ({ ...s, bg: k }))} className={chip((style.bg || 'gradient') === k)}>{t(`cnt.bg_${k}` as TKey)}</button>)}
-                  {mainPhoto && <button onClick={() => setStyle(s => ({ ...s, bg: 'photo', bg_image: mainPhoto }))} className={chip(style.bg === 'photo')}><ImageIcon className="mr-1 inline h-3.5 w-3.5" />{t('cnt.bg_photo')}</button>}
-                </div>
-              </Field>
-              <Field label={t('cnt.decor')}>
-                <div className="flex flex-wrap gap-1.5">{DECORS.map(k => <button key={k} onClick={() => setStyle(s => ({ ...s, decor: k }))} className={chip(style.decor === k)}>{t(`cnt.d.${k}` as TKey)}</button>)}</div>
-              </Field>
               <div className="flex gap-4">
                 <ImageTile url={style.photo || ''} label={t('cnt.photo')} onChange={u => setStyle(s => ({ ...s, photo: u || undefined }))} />
                 <ImageTile url={style.logo || ''} label={t('cnt.logo')} onChange={u => setStyle(s => ({ ...s, logo: u || undefined }))} />
+                <p className="min-w-0 flex-1 self-center text-[12px] leading-snug text-ink-4">{t('cnt.photo_hint')}</p>
               </div>
-              <p className="text-[12px] leading-snug text-ink-4">{t('cnt.photo_hint')}</p>
+              <Field label={t('cnt.palette')}>
+                <div className="flex flex-wrap gap-2">
+                  {EDIT_PALETTES.map(k => {
+                    const p = PALETTES[k]
+                    return (
+                      <button key={k} onClick={() => setStyle(s => ({ ...s, palette: k }))} title={k}
+                        className={`h-9 w-9 rounded-full border-2 transition ${style.palette === k ? 'scale-110 border-ink' : 'border-line'}`}
+                        style={{ background: `linear-gradient(135deg, ${p.bg[0]} 52%, ${p.accent} 52%)` }} />
+                    )
+                  })}
+                </div>
+              </Field>
+              <Field label={t('cnt.font')}>
+                <div className="flex flex-wrap gap-1.5">{EDIT_FONTS.map(k => <button key={k} onClick={() => setStyle(s => ({ ...s, font: k }))} className={chip(style.font === k)} style={{ fontFamily: FONTS[k].head }}>{FONTS[k].label}</button>)}</div>
+              </Field>
             </>}
           </div>
           <div className="mt-auto flex gap-2 border-t border-line p-3">
-            {dirty && <Button size="sm" variant="secondary" loading={saving} onClick={save} className="flex-1">{t('common.save')}</Button>}
-            <Button size="sm" variant="secondary" onClick={() => { const cv = canvases.current[sel]; if (cv) download(cv, name(sel)) }} className="flex-1"><Download className="h-4 w-4" />PNG</Button>
-            {slides.length > 1 && <Button size="sm" onClick={all} className="flex-1"><Download className="h-4 w-4" />{t('cnt.download_all')}</Button>}
+            {dirty && <Button size="sm" variant="secondary" loading={saving} onClick={save} className="shrink-0">{t('common.save')}</Button>}
+            {slides.length > 1 && (
+              <Button size="sm" variant="secondary" title={`PNG ${sel + 1}`} onClick={() => { const cv = canvases.current[sel]; if (cv) download(cv, name(sel)) }} className="shrink-0 px-2.5"><Download className="h-4 w-4" />{sel + 1}</Button>
+            )}
+            <Button size="sm" onClick={slides.length > 1 ? all : () => { const cv = canvases.current[0]; if (cv) download(cv, name(0)) }} className="min-w-0 flex-1 whitespace-nowrap">
+              <Download className="h-4 w-4 shrink-0" /><span className="truncate">{slides.length > 1 ? t('cnt.download_all') : t('cnt.download')}</span>
+            </Button>
           </div>
         </div>
       </div>
@@ -517,6 +517,7 @@ export default function Content() {
   const generate = async (over?: { kind?: Kind; topic?: string }) => {
     const k = over?.kind ?? kind, tp = (over?.topic ?? topic).trim()
     if (!tp && !productId) { toast(t('cnt.need_topic')); return }
+    if (k === 'carousel' && (!media.photo || !media.logo)) { toast(t('cnt.need_media'), 'error'); return }
     setBusy(true)
     try {
       const d = await api.post<Draft>('/api/content/generate', { account_id: account.id, kind: k, topic: tp, goal, lang: clang, slides, seconds, product_id: productId || null, photo: media.photo || '', logo: media.logo || '' })
@@ -526,7 +527,7 @@ export default function Content() {
     } catch (e) {
       const code = e instanceof ApiError ? e.code : ''
       const detail = e instanceof ApiError && e.detail ? `: ${e.detail}` : ''
-      toast(code === 'daily_limit' ? t('cnt.limit') : code === 'ai_unavailable' ? t('int.ai.unavailable')
+      toast(code === 'need_media' ? t('cnt.need_media') : code === 'daily_limit' ? t('cnt.limit') : code === 'ai_unavailable' ? t('int.ai.unavailable')
         : code === 'ai_failed' ? `${t('cnt.failed')}${detail}` : `${t('common.error')} (${code || 'network'})`)
     } finally { setBusy(false) }
   }

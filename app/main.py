@@ -2434,6 +2434,8 @@ def content_generate(body: dict = Body(...), user: User = Depends(current_user),
             product, has_photo = catalog.catalog_text([p]), bool(p.image)
     if not topic and not product:
         err("empty")
+    if kind == "carousel" and not (content._img(body.get("photo")) and content._img(body.get("logo"))):
+        err("need_media")  # karusel va post doim rasm va logo bilan
     photo, logo = content._img(body.get("photo")), content._img(body.get("logo"))  # foydalanuvchi yuklagan rasmlar
     has_photo = has_photo or bool(photo)
     try:  # akkaunt ovozi uchun so'nggi post matnlari (bo'lmasa ham ishlayveradi)

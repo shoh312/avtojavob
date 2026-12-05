@@ -1129,12 +1129,14 @@ def test_ai_content_assistant(client, monkeypatch):
     assert d["hooks"] == ["H1", "H2"] and len(d["scenes"]) == 1 and d["hashtags"] == ["#sumka", "#dushanbe", "#sumka"][:2]
     assert "90 seconds" in seen["system"]
 
-    r = client.post("/api/content/generate", json={"account_id": acc, "kind": "carousel", "topic": "Maslahat", "slides": 5}, headers=H).json()
+    r = client.post("/api/content/generate", json={"account_id": acc, "kind": "carousel", "topic": "Maslahat", "slides": 5,
+                                                    "photo": "/uploads/1-p.png", "logo": "/uploads/1-l.png"}, headers=H).json()
+    assert all(x["icon"] and not x["emoji"] for x in r["data"]["slides"]) and r["data"]["slides"][0]["layout"] == "hero"
     assert len(r["data"]["slides"]) == 7 and r["data"]["hashtags"] == ["#a"]
     cid = r["id"]
     slides = [{"title": "Yangi", "body": ""}, {"title": "Oxirgi", "body": "CTA"}]
     r = client.put(f"/api/content/{cid}", json={"data": {**r["data"], "slides": slides}}, headers=H).json()
-    assert [(x["title"], x["layout"]) for x in r["data"]["slides"]] == [("Yangi", "cover"), ("Oxirgi", "cta")] and r["data"]["style"]["palette"] == "brand"
+    assert [(x["title"], x["layout"]) for x in r["data"]["slides"]] == [("Yangi", "hero"), ("Oxirgi", "cta")] and r["data"]["style"]["palette"] == "brand"
 
     lst = client.get(f"/api/content?account_id={acc}").json()
     assert lst["used_today"] == 3 and [x["kind"] for x in lst["items"]] == ["carousel", "reels", "hooks"]
@@ -1149,10 +1151,13 @@ def test_ai_content_assistant(client, monkeypatch):
     assert [x["tone"] for x in sl] == ["", "neg", "", ""]
     # bitta post (poster): rasm, logo, ikonkalar; begona rasm va noma'lum ikonka qabul qilinmaydi
     r = client.post("/api/content/generate", json={"account_id": acc, "kind": "carousel", "topic": "Kurs", "slides": 1,
-                                                    "photo": "/uploads/1-a.png", "logo": "https://evil.example/x.png"}, headers=H).json()
+                                                    "photo": "/uploads/1-a.png", "logo": "/uploads/1-l.png"}, headers=H).json()
     assert "ONE Instagram advertising post" in seen["system"] and "photo of a person" in seen["system"]
     assert len(r["data"]["slides"]) == 1 and r["data"]["slides"][0]["layout"] == "poster"
-    assert r["data"]["style"]["photo"] == "/uploads/1-a.png" and "logo" not in r["data"]["style"]
+    assert r["data"]["style"]["photo"] == "/uploads/1-a.png" and r["data"]["style"]["logo"] == "/uploads/1-l.png"
+    # rasm va logo majburiy; begona saytdagi rasm qabul qilinmaydi
+    assert client.post("/api/content/generate", json={"account_id": acc, "kind": "carousel", "topic": "K", "photo": "/uploads/1-a.png",
+                                                      "logo": "https://evil.example/x.png"}, headers=H).json()["error"] == "need_media"
     d = content.normalize("carousel", {"slides": [
         {"layout": "hero", "title": "A", "badges": [{"icon": "rocket", "text": "Tez"}, {"icon": "nope", "text": "B"}, {"text": ""}], "image": "http://x.y/z.png"},
         {"layout": "features", "title": "B", "items": ["x", "y"], "icon": "brain"},

@@ -62,6 +62,13 @@ DECORS = ("blobs", "halftone", "grid", "lines", "none")
 BGS = ("gradient", "solid", "glow", "split", "mesh", "photo")
 BG_IMAGE = re.compile(r"^(https?://[^\s\"'<>]+)?/uploads/[\w.-]+$")
 LAYOUTS = ("poster", "hero", "cover", "text", "list", "steps", "features", "number", "quote", "compare", "photo", "cta")
+# AI va foydalanuvchiga taklif qilinadigan qisqa ro'yxat (tanlov ko'p bo'lmasin; qolganlari eski qoralamalar uchun)
+OFFER_PALETTES = ("royal", "forest", "teal", "lavender", "brand", "midnight")
+OFFER_FONTS = ("modern", "bold", "elegant")
+# Har bir slaydda ikonka bo'ladi: AI bermasa — shablonga mos standart ikonka
+DEFAULT_ICON = {"hero": "sparkles", "cover": "sparkles", "poster": "sparkles", "photo": "star", "features": "badge-check",
+                "list": "check", "steps": "rocket", "text": "lightbulb", "number": "trending-up", "quote": "message-circle",
+                "compare": "scale", "cta": "send"}
 # Ikonkalar (frontend/src/pages/icons.ts bilan bir xil ro'yxat)
 ICONS = tuple("""check shield-check lock monitor laptop code database rocket target trophy award graduation-cap book-open
 calendar-clock clock users user briefcase trending-up chart-column brain cpu sparkles heart star gift truck package
@@ -94,19 +101,16 @@ Task: write a Reels script of about {seconds} seconds.
 JSON: {{"title": "...", "duration": "{seconds} s", "hooks": ["...", "...", "..."],
 "scenes": [{{"time": "0-3 s", "visual": "...", "voice": "...", "text": "..."}}],
 "cta": "...", "caption": "...", "hashtags": ["#..."], "tips": ["2-3 short filming tips"]}}"""
-    photo = ('\n- A photo (person or product) IS available: use "hero" for slide 1, and "photo" once in the middle if it fits.'
-             if has_photo else '\n- No photo is available: do not use "hero" or "photo".')
-    palettes = "\n".join(f'  - "{k}": {v}' for k, v in PALETTES.items())
-    fonts = "\n".join(f'  - "{k}": {v}' for k, v in FONTS.items())
+    palettes = "\n".join(f'  - "{k}": {PALETTES[k]}' for k in OFFER_PALETTES)
+    fonts = "\n".join(f'  - "{k}": {FONTS[k]}' for k in OFFER_FONTS)
     icons = " ".join(ICONS)
     style_rules = f"""Overall style — pick what fits this business, niche and mood:
 - "palette", one of:
 {palettes}
 - "font", one of:
 {fonts}
-- "decor", one of: "blobs" (soft circles), "halftone" (dotted corner, modern ad look), "grid" (dot grid), "lines" (diagonal stripes), "none".
-- "bg" (background), one of: "gradient" (smooth two-tone), "solid" (flat, minimal), "glow" (dark with a light glow),
-  "split" (diagonal two-color split), "mesh" (soft blurred color spots, trendy).
+- "decor", one of: "halftone" (dotted corner, modern ad look — best default), "blobs" (soft circles), "none".
+- "bg" (background), one of: "gradient" (smooth two-tone), "solid" (flat, minimal).
 Icons: wherever a field asks for an icon, use one of: {icons}"""
     if slides == 1:
         return head + f"""
@@ -121,7 +125,7 @@ Fields:
 - "big": call to action button text, max 5 words (e.g. "Start today", "Write to Direct").
 - "badges": 3-4 benefits, each {{"icon": "...", "text": "max 2 words"}}.
 - Caption: 3-6 short lines selling the offer and ending with the CTA. 8-15 hashtags.
-Light palettes (royal, forest, teal, lavender, cream, mint, mono) with decor "halftone" and bg "solid" or "gradient" look most like professional ads.
+Light palettes (royal, forest, teal, lavender) with decor "halftone" look most like professional ads.
 {style_rules}
 JSON: {{"title": "...", "style": {{"palette": "...", "font": "...", "decor": "...", "bg": "..."}},
 "slides": [{{"layout": "poster", "title": "...", "highlight": "...", "body": "...", "kicker": "...", "icon": "...", "items": ["..."],
@@ -134,28 +138,22 @@ Content rules:
 - Middle slides: ONE idea per slide, logical progression. Title max 7 words, body max 30 words, list items max 8 words each.
 - Last slide = CTA that fits the goal (save / share / comment a keyword / DM).
 - Caption: 2-5 short lines ending with the CTA. 8-15 hashtags.
-Design rules — choose for each slide the layout that fits its content best, and VARY layouts (never 3 identical in a row):
-  - "cover": slide 1 only. Huge title, optional short body, one emoji (or an "icon" instead).
-  - "hero": slide 1 only, with a photo. Title, short subtitle in "body", 2-4 "badges" (icon + max 3 words) shown next to the photo.
-  - "text": a title and a paragraph; optional "icon" above the title.
+Design rules — the owner's photo and logo are placed automatically. Use ONLY these layouts, VARY them (never 3 identical in a row):
+  - "hero": slide 1 only. Title, short subtitle in "body", 2-4 "badges" (icon + max 3 words) shown next to the photo.
+  - "photo": the photo + title + short body. Use it once in the middle.
   - "features": a title and 3-4 "badges" ({{"icon": "...", "text": "max 6 words"}}) — benefits, what's included, why us.
-  - "list": a title and 3-5 short "items" (tips, reasons, features). Set "tone": "pos" for benefits/advantages (✓),
-    "neg" for mistakes/problems/myths (✕), or "" for neutral tips (numbered 01, 02…).
-  - "steps": a title and 3-5 sequential "items" (how-to, order process).
-  - "number": a striking figure in "big" (e.g. "3×", "87%", "24/7", "289 c.") + title + short body.
-  - "quote": a customer review or strong statement in "body", the author/source in "title".
-  - "compare": "items" = exactly 2 strings: the bad/before option first, the good/after option second; title above.
-  - "photo": product photo + title + short body (only if a photo is available).
-  - "cta": last slide only. Title, short body, and the keyword to comment / action in "big" (max 2 words).{photo}
+  - "list": a title and 3-5 short "items" (tips, reasons, steps). Set "tone": "pos" for benefits/advantages (✓),
+    "neg" for mistakes/problems/myths (✕), or "" for neutral tips and steps (numbered 01, 02…).
+  - "text": a title and a short paragraph.
+  - "cta": last slide only. Title, short body, and the keyword to comment / action in "big" (max 2 words).
 - "highlight": 1-2 words from the title to paint in the accent color.
-- "icon": an icon name (see the list below) for slides where a symbol helps; never invent names.
-- "emoji": ONLY for the first and the last slide (one fitting emoji or ""); inner slides: "" — clean, professional look.
+- "icon": EVERY slide gets a fitting icon name from the list below; never invent names. No emojis on slides.
 - Copy quality: every title is a complete, punchy thought (not a label like "Tips"); list items are parallel in form;
   no filler words, no exclamation spam, don't repeat the title's words in the body.
 {style_rules}
 JSON: {{"title": "...", "style": {{"palette": "...", "font": "...", "decor": "...", "bg": "..."}},
-"slides": [{{"layout": "...", "title": "...", "body": "...", "items": ["..."], "big": "...", "highlight": "...", "emoji": "...", "tone": "",
-"icon": "", "badges": [{{"icon": "...", "text": "..."}}]}}],
+"slides": [{{"layout": "...", "title": "...", "body": "...", "items": ["..."], "big": "...", "highlight": "...", "tone": "",
+"icon": "...", "badges": [{{"icon": "...", "text": "..."}}]}}],
 "caption": "...", "hashtags": ["#..."]}}"""
 
 
@@ -272,8 +270,8 @@ def normalize(kind: str, data: dict, slides: int = 7) -> dict:
         last = i == len(out) - 1
         if single:
             lay = lay if lay in ("poster", "hero", "cover", "photo") else "poster"
-        elif i == 0 and lay not in ("cover", "photo", "number", "hero", "poster"):
-            lay = "cover"
+        elif i == 0 and lay not in ("hero", "photo", "poster"):
+            lay = "hero"  # muqova doim rasm bilan
         elif last and i > 0 and lay not in ("cta", "poster"):
             lay = "cta"
         elif lay in ("list", "steps") and len(sl["items"]) < 2 or lay == "compare" and len(sl["items"]) != 2:
@@ -288,6 +286,9 @@ def normalize(kind: str, data: dict, slides: int = 7) -> dict:
         elif lay in ("cover", "cta", "") and 0 < i and not last:
             lay = "list" if len(sl["items"]) >= 2 else "text"
         sl["layout"] = lay
+        if not sl.get("icon"):
+            sl["icon"] = DEFAULT_ICON.get(lay, "sparkles")
+        sl["emoji"] = ""  # emoji o'rniga ikonka — toza, professional ko'rinish
     st = data.get("style") if isinstance(data.get("style"), dict) else {}
     style = {"palette": st.get("palette") if st.get("palette") in PALETTES else "brand",
              "font": st.get("font") if st.get("font") in FONTS else "modern",
