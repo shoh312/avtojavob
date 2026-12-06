@@ -124,7 +124,7 @@ export default function ActivityPage() {
     return lang === 'en' ? `${m} ${d.getDate()}` : `${d.getDate()} ${m}`
   }
   const detail = (a: Row) => {
-    if (a.kind === 'skipped' && ['wait_user', 'limit', 'answer_attempts', 'ai_no_answer'].includes(a.detail)) return t(`act.skip.${a.detail}` as TKey)
+    if (a.kind === 'skipped' && ['wait_user', 'limit', 'answer_attempts', 'ai_no_answer', 'personal'].includes(a.detail)) return t(`act.skip.${a.detail}` as TKey)
     return a.detail
   }
 

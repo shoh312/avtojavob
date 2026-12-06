@@ -69,6 +69,12 @@ def _system(cfg: Cfg, account: IGAccount, products: list, followup: bool, curren
         "the customer automatically gets a card with photo, price, full description and an Order button — so when "
         "you add a tag, do NOT repeat the product details in your text (one short sentence is enough).",
         "Greet only at the start of the conversation. Never ask for card numbers, passwords or codes.",
+        "Answer ONLY the customer's last message. After a long pause (marked \"h later\") do not go back to old "
+        "questions that were left unanswered — if the last message is just a greeting, greet back and ask how you can help.",
+        "Set \"skip\": true (and an empty reply) when this chat is clearly personal and not about this business: "
+        "friends, relatives, colleagues, private or unrelated topics, or the owner/staff personally talks with this "
+        "person about such things. Then you stay silent and the owner answers. A normal customer asking about products, "
+        "prices, delivery or services is never skipped.",
     ]
     if cfg.leads:
         rules += [
@@ -97,7 +103,7 @@ Rules:
     if cat:
         out += "\n\nProduct catalog:\n" + cat
     out += cargo.ai_block(account)
-    out += '\n\nReturn ONLY JSON: {"reply": "...", "stage": null, "note": null, "handoff": false, "human": false, ' \
+    out += '\n\nReturn ONLY JSON: {"reply": "...", "skip": false, "stage": null, "note": null, "handoff": false, "human": false, ' \
            '"fields": {"name": null, "phone": null, "email": null}}'
     # ---- o'zgaruvchi qism (keshdan keyin)
     out += services.CACHE_BREAK + task
@@ -109,10 +115,26 @@ Rules:
     return out
 
 
+GAP_HOURS = 3  # shundan uzun tanaffus — yangi suhbat
+
+
 def _history(db: Session, contact: Contact) -> list[dict]:
-    rows = db.scalars(select(Message).where(Message.contact_id == contact.id, Message.source != "comment")
-                      .order_by(Message.id.desc()).limit(16)).all()
-    return [{"role": "user" if m.direction == "in" else "assistant", "content": m.text or "…"} for m in reversed(rows)]
+    """Suhbat tarixi. Uzun tanaffuslar va egasining o'zi yozgan xabarlari belgilanadi — AI eski, javobsiz qolgan
+    savollarga qaytmasin va shaxsiy suhbatni tanisin."""
+    rows = list(reversed(db.scalars(select(Message).where(Message.contact_id == contact.id, Message.source != "comment")
+                                    .order_by(Message.id.desc()).limit(16)).all()))
+    out, prev = [], None
+    for m in rows:
+        text = m.text or "…"
+        if m.direction == "out" and m.source in ("app", "agent"):
+            text = f"[written personally by the owner/staff, not by you] {text}"
+        if prev is not None and m.created_at and prev.created_at:
+            hours = (m.created_at - prev.created_at).total_seconds() / 3600
+            if hours >= GAP_HOURS:
+                text = f"[{round(hours)} h later — new conversation] {text}"
+        out.append({"role": "user" if m.direction == "in" else "assistant", "content": text})
+        prev = m
+    return out
 
 
 def _known(contact: Contact | None) -> str:
@@ -205,6 +227,9 @@ def _apply(db: Session, cfg: Cfg, account: IGAccount, contact: Contact, data: di
            allow_handoff: bool = True) -> bool:
     from .engine import contact_card, contact_lang, log_event, notify_telegram, record_message  # sikl importdan qochish
 
+    if data.get("skip") is True:  # shaxsiy / biznesga aloqasiz suhbat — egasi o'zi javob beradi
+        log_event(db, account, contact, "skipped", incoming, "personal")
+        return False
     reply, ids = catalog.split_tags(str(data.get("reply") or ""))
     products = catalog.active_products(db, account.id)
     chosen = [p for pid in ids for p in products if p.id == pid]
@@ -325,7 +350,7 @@ def simulate(db: Session, account: IGAccount, history: list[dict], stage_id: str
     data = _ask(db, cfg, account, None, False, history=history, stage_id=stage_id)
     if not data:
         return None
-    reply_text, ids = catalog.split_tags(str(data.get("reply") or ""))
+    reply_text, ids = catalog.split_tags("" if data.get("skip") is True else str(data.get("reply") or ""))
     reply_text = cargo.render(db, account, None, reply_text, services.LANG_CODES.get(services.conversation_lang(
         [m["content"] for m in history if m.get("role") == "user"]) or "", None))
     products = catalog.active_products(db, account.id)

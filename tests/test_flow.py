@@ -1383,6 +1383,40 @@ def test_crm_workspace(client):
     assert rep["new"] >= 2 and len(rep["series"]["new"]) == 7 and rep["stages"] and rep["people"]
 
 
+def test_ai_personal_chat_and_pause(client, monkeypatch):
+    """Uzun tanaffus va egasi yozgan xabarlar belgilanadi; shaxsiy suhbatda AI jim turadi (skip)."""
+    from datetime import timedelta
+    from app import aimanager, services
+    from app.models import EventLog, IGAccount, Message, utcnow
+    acc = S["acc"]
+    with SessionLocal() as db:
+        c = Contact(account_id=acc, igsid="friend-1", username="friend")
+        db.add(c)
+        db.commit()
+        t0 = utcnow() - timedelta(hours=20)
+        for i, (d, src, text) in enumerate([("in", "user", "Meta uchun qanaqa hujjat kerak?"), ("out", "app", "?"),
+                                            ("in", "user", "Salom aka")]):
+            db.add(Message(account_id=acc, contact_id=c.id, direction=d, source=src, text=text,
+                           created_at=t0 + timedelta(hours=19 * (i // 2), minutes=i)))
+        db.commit()
+        h = aimanager._history(db, c)
+        assert h[1]["content"].startswith("[written personally by the owner") and "h later" in h[2]["content"]
+        assert "h later" not in h[0]["content"]
+        a = db.get(IGAccount, acc)
+        was, a.ai_enabled = a.ai_enabled, True
+        db.commit()
+        monkeypatch.setattr(aimanager, "quota_ok", lambda db, a: True)
+        monkeypatch.setattr(services, "ai_available", lambda db: True)
+        monkeypatch.setattr(services, "ai_chat_json", lambda db, system, history: ('{"reply": "", "skip": true}', None))
+        assert "skip" in aimanager._system(aimanager.cfg_of(a), a, [], False, "none", "none")
+        sent = []
+        monkeypatch.setattr(aimanager.channels, "send", lambda *x, **k: sent.append(x))
+        assert aimanager.reply(db, a, c, "Salom aka") is False and not sent
+        assert db.query(EventLog).filter_by(contact_id=c.id, kind="skipped", detail="personal").count() == 1
+        a.ai_enabled = was
+        db.commit()
+
+
 def test_echo_and_history(client):
     from datetime import datetime as _dt
     from app import engine
