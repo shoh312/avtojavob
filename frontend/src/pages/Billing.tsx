@@ -4,6 +4,7 @@ import { api, type PlanKey, type Plans } from '../api'
 import { useAuth } from '../auth'
 import { useI18n, type TKey } from '../i18n'
 import { Modal, PageHeader, Spinner, useToast } from '../components/ui'
+import { promoActive, promoLabel, promoPrice } from '../promo'
 import { PlanBadge, planStatus, telegramAppLink, telegramLink } from '../components/Plan'
 
 const FEATURES: Record<PlanKey, TKey[]> = {
@@ -26,7 +27,8 @@ export default function Billing() {
   const buy = (key: PlanKey) => {
     if (!data.telegram) return toast(t('bill.no_tg'), 'error')
     const name = t(`plan.${key}` as TKey)
-    const text = t('bill.tg_msg', { plan: name, email: me.user.email })
+    const price = data.plans.find(x => x.key === key)?.price ?? 0
+    const text = t('bill.tg_msg', { plan: name, email: me.user.email }) + (promoActive() ? ` (${promoLabel(lang)}: ${promoPrice(price)} TJS)` : '')
     setBuying({ plan: name, text })
     window.location.href = telegramAppLink(data.telegram, text)
   }
@@ -60,6 +62,7 @@ export default function Billing() {
         )}
       </div>
 
+      {promoActive() && <div className="mx-auto mb-4 max-w-4xl rounded-2xl bg-brand-600 px-5 py-3 text-center text-[14.5px] font-bold text-white">{promoLabel(lang)}</div>}
       <div className="mx-auto grid max-w-4xl gap-4 md:grid-cols-2">
         {data.plans.filter(p => p.key !== 'trial').map(p => {
           const popular = p.key === 'pro'
@@ -74,7 +77,8 @@ export default function Billing() {
               <div className="mt-5 flex items-baseline gap-1.5">
                 {p.price === 0
                   ? <span className="text-[38px] font-extrabold tracking-tight">{t('bill.free')}</span>
-                  : <><span className="text-[44px] font-extrabold tabular-nums tracking-tight">{p.price}</span>
+                  : <>{promoActive() && <span className={`text-[20px] font-bold tabular-nums line-through ${p.key === 'business' ? 'text-white/40' : 'text-ink-3/60'}`}>{p.price}</span>}
+                      <span className="text-[44px] font-extrabold tabular-nums tracking-tight">{promoActive() ? promoPrice(p.price) : p.price}</span>
                       <span className={`text-[14px] font-medium ${p.key === 'business' ? 'text-white/60' : 'text-ink-3'}`}>{t('bill.cur')} {t('bill.per_month')}</span></>}
               </div>
               {p.key === 'pro' && <p className="mt-2 flex items-center gap-1.5 text-[13px] font-medium text-emerald-700"><Gift className="h-4 w-4" />{cur.plan === 'trial' && cur.active ? t('banner.trial', { n: cur.days_left }) : t('bill.trial_d', { n: data.trial_days })}</p>}

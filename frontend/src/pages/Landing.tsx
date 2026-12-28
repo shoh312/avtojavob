@@ -8,6 +8,7 @@ import { useI18n } from '../i18n'
 import { useAuth } from '../auth'
 import { Logo } from '../components/Logo'
 import { LangSwitch } from '../components/ui'
+import { promoActive, promoLabel, promoPrice } from '../promo'
 
 /* ================================================================== matnlar */
 
@@ -19,7 +20,7 @@ const TX = {
     chip: 'Автоматизация Instagram + AI',
     h1a: 'Instagram', h1b: 'продаёт сам', h1c: '— пока вы спите',
     sub: 'ChatFlow отвечает на комментарии и сообщения в Direct за 2 секунды, называет цены, собирает телефоны и присылает заявки вам в Telegram.',
-    cta: 'Попробовать 7 дней бесплатно', cta2: 'Как это работает',
+    cta: 'Попробовать 14 дней бесплатно', cta2: 'Как это работает',
     trust: ['Без банковской карты', 'Официальный API Meta', 'Запуск за 5 минут'],
     chat: [
       { who: 'in', text: 'Здравствуйте! Сколько стоит курс?' },
@@ -53,7 +54,7 @@ const TX = {
       ['Получайте заявки', 'ChatFlow отвечает клиентам 24/7, а вы получаете готовые заявки в Telegram.'],
     ],
     stats: [['2 сек', 'время ответа'], ['24/7', 'без выходных'], ['4 языка', 'тоҷикӣ, русский, o‘zbek, English'], ['5 мин', 'до первой заявки']],
-    price_t: 'Простые тарифы', price_d: '7 дней бесплатно на любом тарифе. Карта не нужна.', per: 'сомони / мес', popular: 'Популярный',
+    price_t: 'Простые тарифы', price_d: '14 дней бесплатно на любом тарифе. Карта не нужна.', per: 'сомони / мес', popular: 'Популярный',
     plans: {
       pro: ['Pro', 'Для одного бизнеса', ['1 аккаунт Instagram', 'AI-продавец', 'Безлимитные сценарии', 'CRM, чаты и рассылки', 'Заявки в Telegram']],
       business: ['Business', 'Для сетей и агентств', ['3 аккаунта Instagram', 'Всё из Pro', 'Команда продавцов', 'Аналитика с графиками', 'Приоритетная поддержка']],
@@ -64,7 +65,7 @@ const TX = {
       ['Не заблокируют ли аккаунт?', 'ChatFlow работает только через официальный API Meta и соблюдает его правила — это не «серый» бот и не накрутка.'],
       ['Какой аккаунт нужен?', 'Профессиональный аккаунт Instagram — «Бизнес» или «Автор». Переключить можно бесплатно в настройках Instagram за минуту.'],
       ['На каком языке отвечает AI?', 'На языке клиента: таджикский, русский, узбекский или английский — определяет автоматически.'],
-      ['Что будет после 7 дней?', 'Вы выбираете тариф и продолжаете. Если не продлите — автоматизация просто остановится, данные сохранятся.'],
+      ['Что будет после 14 дней?', 'Вы выбираете тариф и продолжаете. Если не продлите — автоматизация просто остановится, данные сохранятся.'],
     ],
     final_t: 'Пусть Instagram работает, пока вы отдыхаете', final_d: 'Подключите аккаунт сегодня — первые заявки придут уже вечером.',
     foot: 'Автоматизация Instagram для малого бизнеса',
@@ -74,7 +75,7 @@ const TX = {
     chip: 'Instagram avtomatlashtirish + AI',
     h1a: 'Instagram', h1b: 'o‘zi sotadi', h1c: '— siz uxlayotganingizda',
     sub: 'ChatFlow kommentariya va Direct xabarlariga 2 soniyada javob beradi, narxlarni aytadi, telefon raqamlarni yig‘adi va arizalarni Telegram’ingizga yuboradi.',
-    cta: '7 kun bepul sinab ko‘rish', cta2: 'Qanday ishlaydi',
+    cta: '14 kun bepul sinab ko‘rish', cta2: 'Qanday ishlaydi',
     trust: ['Bank kartasi shart emas', 'Meta rasmiy API', '5 daqiqada ishga tushadi'],
     chat: [
       { who: 'in', text: 'Assalomu alaykum! Kurs narxi qancha?' },
@@ -108,7 +109,7 @@ const TX = {
       ['Arizalarni oling', 'ChatFlow mijozlarga 24/7 javob beradi, siz esa tayyor arizalarni Telegram’da olasiz.'],
     ],
     stats: [['2 son.', 'javob vaqti'], ['24/7', 'dam olishsiz'], ['4 til', 'тоҷикӣ, русский, o‘zbek, English'], ['5 daq.', 'birinchi arizagacha']],
-    price_t: 'Oddiy tariflar', price_d: 'Har qanday tarifda 7 kun bepul. Karta kerak emas.', per: 'somoniy / oy', popular: 'Ommabop',
+    price_t: 'Oddiy tariflar', price_d: 'Har qanday tarifda 14 kun bepul. Karta kerak emas.', per: 'somoniy / oy', popular: 'Ommabop',
     plans: {
       pro: ['Pro', 'Bitta biznes uchun', ['1 ta Instagram akkaunt', 'AI sotuvchi', 'Cheksiz ssenariylar', 'CRM, chatlar va rassilkalar', 'Arizalar Telegram’da']],
       business: ['Business', 'Tarmoqlar va agentliklar uchun', ['3 ta Instagram akkaunt', 'Pro’dagi hammasi', 'Sotuvchilar jamoasi', 'Grafikli statistika', 'Birinchi navbatdagi yordam']],
@@ -119,7 +120,7 @@ const TX = {
       ['Akkaunt bloklanib qolmaydimi?', 'ChatFlow faqat Meta rasmiy API orqali ishlaydi va qoidalariga amal qiladi — bu «kulrang» bot yoki nakrutka emas.'],
       ['Qanday akkaunt kerak?', 'Professional Instagram akkaunt — «Biznes» yoki «Avtor». Instagram sozlamalarida bepul, bir daqiqada o‘tkaziladi.'],
       ['AI qaysi tilda javob beradi?', 'Mijozning tilida: tojik, rus, o‘zbek yoki ingliz — avtomatik aniqlaydi.'],
-      ['7 kundan keyin nima bo‘ladi?', 'Tarif tanlab davom etasiz. Uzaytirmasangiz — avtomatlashtirish to‘xtaydi, ma’lumotlar saqlanadi.'],
+      ['14 kundan keyin nima bo‘ladi?', 'Tarif tanlab davom etasiz. Uzaytirmasangiz — avtomatlashtirish to‘xtaydi, ma’lumotlar saqlanadi.'],
     ],
     final_t: 'Siz dam olayotganda Instagram ishlasin', final_d: 'Akkauntni bugun ulang — birinchi arizalar kechqurunoq keladi.',
     foot: 'Kichik biznes uchun Instagram avtomatlashtirish',
@@ -129,7 +130,7 @@ const TX = {
     chip: 'Автоматикунонии Instagram + AI',
     h1a: 'Instagram', h1b: 'худаш мефурӯшад', h1c: '— вақте ки шумо хобед',
     sub: 'ChatFlow ба шарҳҳо ва паёмҳои Direct дар 2 сония ҷавоб медиҳад, нархҳоро мегӯяд, рақамҳоро ҷамъ мекунад ва дархостҳоро ба Telegram-и шумо мефиристад.',
-    cta: '7 рӯз ройгон санҷед', cta2: 'Чӣ тавр кор мекунад',
+    cta: '14 рӯз ройгон санҷед', cta2: 'Чӣ тавр кор мекунад',
     trust: ['Корти бонкӣ лозим нест', 'API-и расмии Meta', 'Оғоз дар 5 дақиқа'],
     chat: [
       { who: 'in', text: 'Ассалому алейкум! Нархи курс чанд аст?' },
@@ -163,7 +164,7 @@ const TX = {
       ['Дархостҳо гиред', 'ChatFlow ба мизоҷон 24/7 ҷавоб медиҳад, шумо дархостҳои тайёрро дар Telegram мегиред.'],
     ],
     stats: [['2 сон.', 'вақти ҷавоб'], ['24/7', 'бе истироҳат'], ['4 забон', 'тоҷикӣ, русский, o‘zbek, English'], ['5 дақ.', 'то дархости аввал']],
-    price_t: 'Тарифҳои содда', price_d: 'Дар ҳар тариф 7 рӯз ройгон. Корт лозим нест.', per: 'сомонӣ / моҳ', popular: 'Маъмул',
+    price_t: 'Тарифҳои содда', price_d: 'Дар ҳар тариф 14 рӯз ройгон. Корт лозим нест.', per: 'сомонӣ / моҳ', popular: 'Маъмул',
     plans: {
       pro: ['Pro', 'Барои як бизнес', ['1 аккаунти Instagram', 'AI-фурӯшанда', 'Сенарияҳои бемаҳдуд', 'CRM, чатҳо ва паёмҳои оммавӣ', 'Дархостҳо дар Telegram']],
       business: ['Business', 'Барои шабакаҳо ва агентиҳо', ['3 аккаунти Instagram', 'Ҳама чиз аз Pro', 'Дастаи фурӯшандагон', 'Таҳлил бо графикҳо', 'Дастгирии афзалиятнок']],
@@ -174,7 +175,7 @@ const TX = {
       ['Аккаунт баста намешавад?', 'ChatFlow танҳо тавассути API-и расмии Meta кор мекунад ва қоидаҳои онро риоя мекунад — ин боти «хокистарӣ» нест.'],
       ['Кадом аккаунт лозим аст?', 'Аккаунти касбии Instagram — «Бизнес» ё «Муаллиф». Дар танзимоти Instagram ройгон, дар як дақиқа иваз мешавад.'],
       ['AI бо кадом забон ҷавоб медиҳад?', 'Бо забони мизоҷ: тоҷикӣ, русӣ, ӯзбекӣ ё англисӣ — худкор муайян мекунад.'],
-      ['Баъди 7 рӯз чӣ мешавад?', 'Тариф интихоб карда идома медиҳед. Агар дароз накунед — автоматика қатъ мешавад, маълумот боқӣ мемонад.'],
+      ['Баъди 14 рӯз чӣ мешавад?', 'Тариф интихоб карда идома медиҳед. Агар дароз накунед — автоматика қатъ мешавад, маълумот боқӣ мемонад.'],
     ],
     final_t: 'Бигзор Instagram кор кунад, вақте ки шумо истироҳат мекунед', final_d: 'Аккаунтро имрӯз пайваст кунед — дархостҳои аввал бегоҳ меоянд.',
     foot: 'Автоматикунонии Instagram барои бизнеси хурд',
@@ -184,7 +185,7 @@ const TX = {
     chip: 'Instagram automation + AI',
     h1a: 'Instagram', h1b: 'sells on its own', h1c: '— while you sleep',
     sub: 'ChatFlow answers comments and Direct messages in 2 seconds, shares prices, collects phone numbers and sends the leads to your Telegram.',
-    cta: 'Try free for 7 days', cta2: 'How it works',
+    cta: 'Try free for 14 days', cta2: 'How it works',
     trust: ['No credit card', 'Official Meta API', 'Live in 5 minutes'],
     chat: [
       { who: 'in', text: 'Hi! How much is the course?' },
@@ -218,7 +219,7 @@ const TX = {
       ['Get leads', 'ChatFlow answers customers 24/7 and you get ready leads in Telegram.'],
     ],
     stats: [['2 sec', 'reply time'], ['24/7', 'no days off'], ['4 languages', 'тоҷикӣ, русский, o‘zbek, English'], ['5 min', 'to your first lead']],
-    price_t: 'Simple pricing', price_d: '7 days free on any plan. No card needed.', per: 'TJS / month', popular: 'Popular',
+    price_t: 'Simple pricing', price_d: '14 days free on any plan. No card needed.', per: 'TJS / month', popular: 'Popular',
     plans: {
       pro: ['Pro', 'For one business', ['1 Instagram account', 'AI seller', 'Unlimited flows', 'CRM, inbox and broadcasts', 'Leads in Telegram']],
       business: ['Business', 'For chains and agencies', ['3 Instagram accounts', 'Everything in Pro', 'Sales team', 'Analytics with charts', 'Priority support']],
@@ -229,7 +230,7 @@ const TX = {
       ['Can my account get banned?', 'ChatFlow works only through the official Meta API and follows its rules — it is not a grey-hat bot.'],
       ['What account do I need?', 'A professional Instagram account — Business or Creator. Switching is free and takes a minute in Instagram settings.'],
       ['Which language does the AI reply in?', 'In the customer’s language: Tajik, Russian, Uzbek or English — detected automatically.'],
-      ['What happens after 7 days?', 'Pick a plan and keep going. If you don’t, automation simply pauses and your data stays.'],
+      ['What happens after 14 days?', 'Pick a plan and keep going. If you don’t, automation simply pauses and your data stays.'],
     ],
     final_t: 'Let Instagram work while you rest', final_d: 'Connect your account today — the first leads arrive tonight.',
     foot: 'Instagram automation for small business',
@@ -594,6 +595,7 @@ export default function Landing() {
           <Reveal className="text-center">
             <h2 className="text-[32px] font-extrabold tracking-[-0.035em] sm:text-[46px]">{L.price_t}</h2>
             <p className="mt-3 text-[16.5px] text-ink-3">{L.price_d}</p>
+            {promoActive() && <div className="mt-5 inline-flex rounded-full bg-brand-600 px-4 py-2 text-[14.5px] font-bold text-white shadow-[0_10px_24px_-10px_rgba(229,22,31,.7)]">{promoLabel(lang)}</div>}
           </Reveal>
           <div className="mx-auto mt-12 grid max-w-4xl gap-4 md:grid-cols-2">
             {(['pro', 'business'] as const).map((k, i) => {
@@ -606,7 +608,8 @@ export default function Landing() {
                     <div className="text-[20px] font-bold">{name}</div>
                     <div className={`text-[14px] ${dark ? 'text-white/60' : 'text-ink-3'}`}>{sub}</div>
                     <div className="mt-6 flex items-baseline gap-2">
-                      <span className="text-[52px] font-black leading-none tracking-[-0.04em]">{prices[k]}</span>
+                      {promoActive() && <span className={`text-[24px] font-bold line-through ${dark ? 'text-white/40' : 'text-ink-3/60'}`}>{prices[k]}</span>}
+                      <span className="text-[52px] font-black leading-none tracking-[-0.04em]">{promoActive() ? promoPrice(prices[k]) : prices[k]}</span>
                       <span className={`text-[14px] font-medium ${dark ? 'text-white/60' : 'text-ink-3'}`}>{L.per}</span>
                     </div>
                     <ul className="mt-7 flex-1 space-y-3">

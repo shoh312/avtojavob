@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from .models import AppSetting, IGAccount, User, utcnow
 
 CURRENCY = "TJS"
-TRIAL_DAYS = 7
+TRIAL_DAYS = 14
 # ai_replies — AI sotuvchining oylik javoblari (ish maydonidagi barcha akkauntlar uchun jami), products — har akkauntga
 PLANS = {
     "trial": {"price": 0, "accounts": 1, "ai_replies": 1000, "products": 50, "content_daily": 10},
@@ -20,7 +20,7 @@ ADMIN_ACCOUNTS = 10
 
 
 def plan_expires(user: User) -> datetime:
-    # Eski foydalanuvchilarda muddat bo'lmasa — ro'yxatdan o'tgandan 7 kun
+    # Eski foydalanuvchilarda muddat bo'lmasa — ro'yxatdan o'tgandan TRIAL_DAYS kun
     return user.plan_expires_at or (user.created_at or utcnow()) + timedelta(days=TRIAL_DAYS)
 
 
