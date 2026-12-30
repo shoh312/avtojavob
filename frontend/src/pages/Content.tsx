@@ -1,10 +1,10 @@
 import { createElement, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { CalendarDays, Check, ChevronLeft, ChevronRight, Clapperboard, Upload, Copy, Download, Film, GalleryHorizontalEnd, Lightbulb, Loader2, Lock, Palette, PenLine, Plus, ScanSearch, Sparkles, Trash2, Video, Wand2, X } from 'lucide-react'
+import { CalendarDays, Check, History, ChevronLeft, ChevronRight, Clapperboard, Upload, Copy, Download, Film, GalleryHorizontalEnd, Lightbulb, Loader2, Lock, Palette, PenLine, Plus, ScanSearch, Sparkles, Trash2, Video, Wand2, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { api, ApiError } from '../api'
 import { useAuth } from '../auth'
 import { LANGS, useI18n, useTimeAgo, type Lang, type TKey } from '../i18n'
-import { Button, Empty, PageHeader, useToast } from '../components/ui'
+import { Button, Empty, useToast } from '../components/ui'
 import { Onboarding } from './Home'
 import { uploadImage } from './Products'
 import { DEFAULT_STYLE, EDIT_FONTS, EDIT_LAYOUTS, EDIT_PALETTES, FONTS, ICON_NAMES, PALETTES, PHOTO_LAYOUTS, H, W, drawSlide, layoutOf, loadFonts, loadImage, type Badge, type Slide, type Style } from './carousel'
@@ -847,6 +847,8 @@ export default function Content() {
   const [list, setList] = useState<ListResp | null>(null)
   const [cur, setCur] = useState<Draft | null>(null)
   const [busy, setBusy] = useState(false)
+  const [view, setView] = useState<'form' | 'result'>('form')
+  const [histOpen, setHistOpen] = useState(false)
   const resultRef = useRef<HTMLDivElement>(null)
 
   const load = useCallback(() => {
@@ -869,12 +871,14 @@ export default function Content() {
     if (k === 'carousel' && !tp0 && (!media.photo || !media.logo)) { toast(t('cnt.need_media'), 'error'); return }
     if (tp0 && PHOTO_DESIGNS.includes(tp0.design) && !media.cut) { toast(t('cnt.need_photo'), 'error'); return }
     setBusy(true)
+    setView('result')
+    window.scrollTo({ top: 0, behavior: 'smooth' })
     try {
       const d = await api.post<Draft>('/api/content/generate', { account_id: account.id, kind: k, topic: tp, goal, lang: clang, slides, seconds, days, product_id: TOPIC_KINDS.includes(k) ? productId || null : null, photo: (tp0 ? media.cut : media.photo) || '', logo: media.logo || '', template: tp0 ? tpl : undefined, frames: k === 'review' ? frames : undefined })
       setCur(d)
       load()
-      setTimeout(() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
     } catch (e) {
+      setView(cur ? 'result' : 'form')
       const code = e instanceof ApiError ? e.code : ''
       const detail = e instanceof ApiError && e.detail ? `: ${e.detail}` : ''
       toast(code === 'need_media' ? t('cnt.need_media') : code === 'daily_limit' ? t('cnt.limit') : code === 'ai_unavailable' ? t('int.ai.unavailable')
@@ -885,7 +889,7 @@ export default function Content() {
   const remove = async (d: Draft) => {
     if (!confirm(`${d.title}\n${t('common.confirm_delete')}`)) return
     await api.del(`/api/content/${d.id}`).catch(() => {})
-    if (cur?.id === d.id) setCur(null)
+    if (cur?.id === d.id) { setCur(null); setView('form') }
     load()
   }
   const toScript = (hook: string) => {
@@ -914,7 +918,26 @@ export default function Content() {
 
   return (
     <>
-      <PageHeader title={t('cnt.title')} sub={t('cnt.sub')} />
+      {/* sarlavha: hisoblagich va tarix */}
+      <div className="mb-5 flex flex-wrap items-center gap-3">
+        <div className="min-w-0 flex-1">
+          <h1 className="flex items-center gap-2 whitespace-nowrap text-[22px] font-extrabold tracking-tight sm:text-[26px]">
+            <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-brand-500 to-fuchsia-600 text-white shadow-sm"><Sparkles className="h-[18px] w-[18px]" /></span>
+            {t('cnt.title')}
+          </h1>
+          <p className="mt-1 hidden text-[13.5px] text-ink-3 sm:block">{t('cnt.sub')}</p>
+        </div>
+        {list && list.daily_limit !== 0 && (
+          <div className="hidden items-center gap-2.5 rounded-2xl border border-line bg-white px-3.5 py-2 sm:flex">
+            <div className="text-[12px] font-semibold text-ink-3">{t('cnt.used', { n: list.used_today, max: list.daily_limit ?? '∞' })}</div>
+            {list.daily_limit ? <div className="h-1.5 w-20 overflow-hidden rounded-full bg-soft"><div className="h-full rounded-full bg-gradient-to-r from-brand-500 to-fuchsia-500" style={{ width: `${Math.min(100, list.used_today / list.daily_limit * 100)}%` }} /></div> : null}
+          </div>
+        )}
+        <button onClick={() => setHistOpen(true)} className="relative inline-flex items-center gap-2 rounded-2xl border border-line bg-white px-3.5 py-2 text-[13px] font-semibold hover:bg-soft">
+          <History className="h-4 w-4" />{t('cnt.history')}
+          {!!list?.items.length && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-ink px-1.5 text-[11px] font-bold text-white">{list.items.length}</span>}
+        </button>
+      </div>
       {list && !list.ai_available && <div className="mb-4 rounded-2xl bg-amber-50 px-4 py-3 text-[13px] text-amber-800">{t('int.ai.unavailable')}</div>}
       {locked && (
         <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl bg-ink px-4 py-3 text-[13.5px] text-white">
@@ -923,21 +946,66 @@ export default function Content() {
         </div>
       )}
 
-      <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
-        <div className="min-w-0 space-y-5">
-          {/* nima yaratamiz */}
-          <div className="grid grid-cols-3 gap-2">
-            {KINDS.map(({ k, icon: Icon, label, desc }) => (
-              <button key={k} onClick={() => setKind(k)}
-                className={`rounded-2xl border p-3 text-left transition sm:p-4 ${kind === k ? 'border-brand-300 bg-brand-50 ring-1 ring-brand-200' : 'border-line bg-white hover:bg-soft'}`}>
-                <span className={`mb-2 grid h-9 w-9 place-items-center rounded-xl ${kind === k ? 'bg-brand-600 text-white shadow-sm' : 'bg-soft text-ink-3'}`}><Icon className="h-[18px] w-[18px]" /></span>
-                <div className="text-[13.5px] font-bold">{t(label)}</div>
-                <div className="hidden text-[12px] leading-snug text-ink-3 sm:block">{t(desc)}</div>
-              </button>
-            ))}
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[232px_minmax(0,1fr)]">
+        {/* vositalar paneli */}
+        <nav className="min-w-0">
+          <div className="scrollbar-thin -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 lg:sticky lg:top-4 lg:mx-0 lg:flex-col lg:gap-1 lg:overflow-visible lg:rounded-2xl lg:border lg:border-line lg:bg-white lg:p-2">
+            <div className="hidden px-2 pb-1 pt-1.5 text-[11px] font-bold uppercase tracking-wider text-ink-4 lg:block">{t('cnt.tools')}</div>
+            {KINDS.map(({ k, icon: Icon, label, desc }) => {
+              const on = kind === k && view === 'form'
+              return (
+                <button key={k} onClick={() => { setKind(k); setView('form') }}
+                  className={`group flex shrink-0 items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition lg:w-full ${on ? 'bg-ink text-white shadow-sm' : 'bg-white text-ink hover:bg-soft lg:bg-transparent'} border border-line lg:border-0`}>
+                  <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${on ? 'bg-gradient-to-br from-brand-500 to-fuchsia-600 text-white' : 'bg-soft text-ink-3 group-hover:bg-white'}`}><Icon className="h-4 w-4" /></span>
+                  <span className="min-w-0">
+                    <span className="block whitespace-nowrap text-[13.5px] font-bold">{t(label)}</span>
+                    <span className={`hidden truncate text-[11.5px] lg:block ${on ? 'text-white/60' : 'text-ink-4'}`}>{t(desc)}</span>
+                  </span>
+                </button>
+              )
+            })}
           </div>
+        </nav>
 
+        <div className="min-w-0 space-y-4">
+          {view === 'result' ? (
+            <div ref={resultRef}>
+              <div className="mb-4 flex flex-wrap items-center gap-2">
+                <button onClick={() => setView('form')} className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3 py-2 text-[13px] font-semibold hover:bg-soft"><ChevronLeft className="h-4 w-4" />{t('cnt.new')}</button>
+                {cur && !busy && <h2 className="min-w-0 flex-1 truncate text-[17px] font-extrabold">{cur.title}</h2>}
+              </div>
+              {busy ? (
+                <div className="card relative overflow-hidden p-10 text-center">
+                  <div className="pointer-events-none absolute -left-20 -top-20 h-64 w-64 rounded-full bg-fuchsia-400/20 blur-3xl" />
+                  <div className="pointer-events-none absolute -bottom-24 -right-16 h-64 w-64 rounded-full bg-brand-400/20 blur-3xl" />
+                  <div className="relative mx-auto mb-4 grid h-16 w-16 place-items-center rounded-2xl bg-gradient-to-br from-brand-500 to-fuchsia-600 text-white shadow-lg"><Wand2 className="h-7 w-7 animate-pulse" /></div>
+                  <div className="relative text-[16px] font-bold">{t('cnt.writing')}</div>
+                  <div className="relative mx-auto mt-5 max-w-sm space-y-2">{[90, 75, 82].map((w, i) => <div key={i} className="h-3 animate-pulse rounded-full bg-soft" style={{ width: `${w}%`, animationDelay: `${i * 150}ms` }} />)}</div>
+                </div>
+              ) : cur && (
+                <>
+                  {cur.kind === 'hooks' && <HooksView d={cur.data} onScript={toScript} />}
+                  {cur.kind === 'reels' && <ReelsView d={cur.data} />}
+                  {cur.kind === 'plan' && <PlanView d={cur.data} onScript={toScript} />}
+                  {cur.kind === 'audit' && <AuditView d={cur.data} />}
+                  {cur.kind === 'review' && <ReviewView d={cur.data} />}
+                  {cur.kind === 'carousel' && <CarouselView draft={cur} photo={products.find(p => p.id === cur.params.product_id)?.image_url || ''} onSaved={d => { setCur(d); load() }} />}
+                </>
+              )}
+            </div>
+          ) : <>
+          {kind === 'carousel' && (
+            <div className="card p-4 sm:p-5">
+              <TemplateGallery value={tpl} onChange={id => { setTpl(id); if (id && slides === 1 && !PHOTO_DESIGNS.includes(parseTemplate(id)!.design)) setSlides(7) }} />
+            </div>
+          )}
           <div className="card space-y-4 p-4 sm:p-5">
+            <div className="flex items-center gap-3 border-b border-line pb-4">
+              {(() => { const K = KINDS.find(x => x.k === kind)!; const I = K.icon; return <>
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-brand-500 to-fuchsia-600 text-white shadow-sm"><I className="h-5 w-5" /></span>
+                <span className="min-w-0"><span className="block text-[16px] font-extrabold">{t(K.label)}</span><span className="block text-[12.5px] text-ink-3">{t(K.desc)}</span></span>
+              </> })()}
+            </div>
             {kind === 'review' && (
               <label className="flex cursor-pointer items-center gap-3 rounded-xl border-2 border-dashed border-line p-4 hover:bg-soft/60">
                 <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600">{reading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Upload className="h-5 w-5" />}</span>
@@ -949,7 +1017,6 @@ export default function Content() {
                 <input type="file" accept="video/*" className="hidden" onChange={e => { pickVideo(e.target.files?.[0]); e.target.value = '' }} />
               </label>
             )}
-            {kind === 'carousel' && <TemplateGallery value={tpl} onChange={id => { setTpl(id); if (id && slides === 1 && !PHOTO_DESIGNS.includes(parseTemplate(id)!.design)) setSlides(7) }} />}
             {kind === 'audit' && <p className="rounded-xl bg-soft/70 px-3 py-2.5 text-[13px] text-ink-2">{t('cnt.audit_hint')}</p>}
             <div>
               <label className="mb-1.5 block text-[13px] font-bold">{kind === 'audit' ? t('cnt.audit_focus') : kind === 'review' ? t('cnt.review_notes') : t('cnt.topic')}</label>
@@ -1024,61 +1091,49 @@ export default function Content() {
             )}
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
-              <span className="text-[12px] text-ink-4">{list ? t('cnt.used', { n: list.used_today, max: list.daily_limit ?? '∞' }) : ''}</span>
+              <span className="text-[12px] text-ink-4">{kind === 'carousel' && tplInfo ? t(`cnt.dz.${tplInfo.design}` as TKey) : ''}</span>
               <Button size="lg" loading={busy} disabled={list ? !list.ai_available || locked || reading || cutting : false} onClick={() => generate()}>
                 {!busy && <Wand2 className="h-4 w-4" />}{busy ? t('cnt.writing') : t('cnt.generate')}
               </Button>
             </div>
           </div>
 
-          {/* natija */}
-          <div ref={resultRef} className="scroll-mt-4">
-            {busy && !cur && <div className="card flex items-center justify-center gap-2 p-10 text-[13px] text-ink-3"><Loader2 className="h-4 w-4 animate-spin" />{t('cnt.writing')}</div>}
-            {cur && (
-              <div className={busy ? 'pointer-events-none opacity-50' : ''}>
-                <div className="mb-3 flex items-center gap-2">
-                  <Sparkles className="h-4 w-4 text-brand-600" />
-                  <h2 className="min-w-0 flex-1 truncate text-[16px] font-bold">{cur.title}</h2>
-                </div>
-                {cur.kind === 'hooks' && <HooksView d={cur.data} onScript={toScript} />}
-                {cur.kind === 'reels' && <ReelsView d={cur.data} />}
-                {cur.kind === 'plan' && <PlanView d={cur.data} onScript={toScript} />}
-                {cur.kind === 'audit' && <AuditView d={cur.data} />}
-                {cur.kind === 'review' && <ReviewView d={cur.data} />}
-                {cur.kind === 'carousel' && <CarouselView draft={cur} photo={products.find(p => p.id === cur.params.product_id)?.image_url || ''} onSaved={d => { setCur(d); load() }} />}
-              </div>
-            )}
-          </div>
+          </>}
         </div>
-
-        {/* tarix */}
-        <aside className="min-w-0">
-          <div className="card p-3 lg:sticky lg:top-4">
-            <div className="mb-2 px-1 text-[13px] font-bold">{t('cnt.history')}</div>
-            {!list ? <div className="p-4 text-center"><Loader2 className="mx-auto h-4 w-4 animate-spin text-ink-4" /></div>
-              : !list.items.length ? <Empty icon={<Sparkles className="h-6 w-6" />} title={t('cnt.history_empty')} />
-              : (
-                <ul className="scrollbar-thin max-h-[70vh] space-y-1 overflow-y-auto">
-                  {list.items.map(d => {
-                    const Icon = KIcon(d.kind)
-                    return (
-                      <li key={d.id} className={`group flex items-center gap-2 rounded-xl px-2 py-2 ${cur?.id === d.id ? 'bg-brand-50' : 'hover:bg-soft'}`}>
-                        <button onClick={() => { setCur(d); setTimeout(() => resultRef.current?.scrollIntoView({ behavior: 'smooth' }), 50) }} className="flex min-w-0 flex-1 items-center gap-2 text-left">
-                          <Icon className="h-4 w-4 shrink-0 text-ink-3" />
-                          <span className="min-w-0">
-                            <span className="block truncate text-[13px] font-semibold">{d.title}</span>
-                            <span className="block text-[11px] text-ink-4">{t(`cnt.k.${d.kind}` as TKey)} · {timeAgo(d.created_at)}</span>
-                          </span>
-                        </button>
-                        <button onClick={() => remove(d)} title={t('common.delete')} className="rounded-lg p-1 text-ink-4 hover:text-brand-600 sm:opacity-0 sm:group-hover:opacity-100"><Trash2 className="h-3.5 w-3.5" /></button>
-                      </li>
-                    )
-                  })}
-                </ul>
-              )}
-          </div>
-        </aside>
       </div>
+
+      {/* tarix — o'ngdan ochiladigan panel */}
+      {histOpen && <div className="fixed inset-0 z-40 bg-ink/30 backdrop-blur-[2px]" onClick={() => setHistOpen(false)} />}
+      <aside className={`fixed inset-y-0 right-0 z-50 flex w-[360px] max-w-[92vw] flex-col bg-white shadow-2xl transition-transform duration-300 ${histOpen ? 'translate-x-0' : 'translate-x-full'}`}>
+        <div className="flex items-center gap-2 border-b border-line px-4 py-3.5">
+          <History className="h-4 w-4 text-ink-3" />
+          <div className="flex-1 text-[15px] font-bold">{t('cnt.history')}</div>
+          <button onClick={() => setHistOpen(false)} className="rounded-lg p-1.5 text-ink-3 hover:bg-soft"><X className="h-4 w-4" /></button>
+        </div>
+        <div className="scrollbar-thin flex-1 overflow-y-auto p-2">
+          {!list ? <div className="p-6 text-center"><Loader2 className="mx-auto h-4 w-4 animate-spin text-ink-4" /></div>
+            : !list.items.length ? <Empty icon={<Sparkles className="h-6 w-6" />} title={t('cnt.history_empty')} />
+            : (
+              <ul className="space-y-1">
+                {list.items.map(d => {
+                  const Icon = KIcon(d.kind)
+                  return (
+                    <li key={d.id} className={`group flex items-center gap-2 rounded-xl px-2 py-2 ${cur?.id === d.id && view === 'result' ? 'bg-brand-50' : 'hover:bg-soft'}`}>
+                      <button onClick={() => { setCur(d); setKind(d.kind); setView('result'); setHistOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }} className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
+                        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-soft text-ink-3"><Icon className="h-4 w-4" /></span>
+                        <span className="min-w-0">
+                          <span className="block truncate text-[13px] font-semibold">{d.title}</span>
+                          <span className="block text-[11px] text-ink-4">{t(`cnt.k.${d.kind}` as TKey)} · {timeAgo(d.created_at)}</span>
+                        </span>
+                      </button>
+                      <button onClick={() => remove(d)} title={t('common.delete')} className="rounded-lg p-1 text-ink-4 hover:text-brand-600 sm:opacity-0 sm:group-hover:opacity-100"><Trash2 className="h-3.5 w-3.5" /></button>
+                    </li>
+                  )
+                })}
+              </ul>
+            )}
+        </div>
+      </aside>
     </>
   )
 }
