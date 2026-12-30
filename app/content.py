@@ -79,7 +79,112 @@ flower-2 pill syringe hammer building-2 school calculator languages music video 
 thermometer droplet sun""".split())
 
 
-def system_prompt(kind: str, lang: str, goal: str, *, slides: int = 7, seconds: int = 30, has_photo: bool = False) -> str:
+# Premium shablonlar: 10 dizayn × 5 rang mavzusi (frontend/src/pages/premium.ts bilan bir xil).
+# Foydalanuvchi shablonni o'zi tanlaydi, AI faqat matnni to'ldiradi. (tavsif, ichki slaydlar tartibi, muqova maydonlari)
+T_DESIGNS = {
+    "face": ("personal brand: the owner's photo with a giant headline", ("text", "list", "text", "steps", "stat"),
+             '"kicker" (brand or niche, max 3 words), "title" (max 6 words), "body" (a promise, max 10 words), '
+             '"items": [ONE short result line, max 4 words, e.g. "+38 orders"]'),
+    "story": ("storytelling: hook → tension → turning point → result", ("text", "text", "text", "quote", "text"),
+              '"kicker" (e.g. "Part 1", max 2 words), "title" (intriguing, max 8 words), "body" (max 10 words)'),
+    "sales": ("selling: problem → solution → proof → offer", ("compare", "text", "stat", "list", "quote"),
+              '"title" (the pain as a question, max 6 words), "items": [the problem, max 6 words; the solution, max 6 words], '
+              '"big": price or offer (max 14 characters)'),
+    "edu": ("educational, built on real numbers", ("stat", "list", "steps", "text", "stat"),
+            '"title" (max 6 words), "body" (max 6 words), "big": a key number (max 6 characters, e.g. "87%", "3x"), '
+            '"items": [label of that number, max 2 words; label of a second number, max 2 words], "kicker": the second number (max 6 characters)'),
+    "bold": ("one giant word on the cover, minimal punchy slides", ("text", "text", "list", "text", "text"),
+             '"title" (a small line above, max 5 words), "big": ONE huge word (max 10 letters), "body" (max 12 words)'),
+    "glass": ("modern glass cards in a chat / notification look", ("list", "text", "list", "stat", "text"),
+              '"title" (max 7 words), "body" (max 5 words), "items": [2 short notification-like lines, max 6 words each]'),
+    "spheres": ("light and soft, expert tips", ("text", "steps", "list", "text", "stat"),
+                '"title" (a question or a promise, max 7 words), "body" (max 10 words)'),
+    "stickers": ("playful, ideas and checklists", ("list", "text", "list", "text", "steps"),
+                 '"title" (e.g. "7 ideas for…", max 6 words), "body" (max 6 words)'),
+    "compare": ("before / after, myth vs fact, wrong vs right", ("compare", "compare", "compare", "text", "list"),
+                '"title" (max 6 words), "items": [the wrong / before, max 5 words; the right / after, max 5 words]'),
+    "promo": ("a discount / sale announcement", ("list", "stat", "text", "quote", "steps"),
+              '"title" (max 5 words), "big": the discount or price (max 8 characters, e.g. "-30%"), "body" (max 8 words), '
+              '"kicker": the deadline (max 4 words)'),
+}
+T_THEMES = ("neon", "ocean", "sunset", "candy", "clean")
+T_LAYOUTS = ("cover", "text", "list", "steps", "stat", "compare", "quote", "cta")
+STICKERS = tuple("""fire rocket chart chat star sparkles money gem bulb target trophy gift bags phone clock hundred check cross heart
+party crown megaphone camera books grad warning eyes lock calendar bell package cash bolt pin magnet key brain hourglass house car""".split())
+
+
+def template_id(v) -> str:
+    d, _, t = str(v or "").partition("-")
+    return f"{d}-{t}" if d in T_DESIGNS and t in T_THEMES else ""
+
+
+def template_layouts(tid: str, slides: int) -> list[str]:
+    """Shablon bo'yicha slaydlar tartibi: muqova, o'rtadagilar (takrorlanadi), oxirida CTA."""
+    if slides == 1:
+        return ["cover"]
+    core = T_DESIGNS[tid.split("-")[0]][1]
+    return ["cover", *[core[i % len(core)] for i in range(max(0, slides - 2))], "cta"]
+
+
+def template_prompt(head: str, tid: str, slides: int) -> str:
+    design, order, cover = T_DESIGNS[tid.split("-")[0]][0], template_layouts(tid, slides), T_DESIGNS[tid.split("-")[0]][2]
+    return head + f"""
+Task: write the text of an Instagram {"post (1 image)" if slides == 1 else f"carousel of exactly {slides} slides"}. The design is a FIXED premium
+template ({design}); you only write the words. Use exactly this order of layouts: {json.dumps(order)}.
+Fields per layout:
+- "cover" (slide 1, the hook — it must make people swipe): {cover}
+- "text": "kicker" (max 3 words), "title" (max 7 words), "body" (max 28 words)
+- "list": "title" (max 7 words), "items": 3-5 points (max 7 words each), "tone": "pos" (benefits ✓), "neg" (mistakes ✕) or "" (numbered)
+- "steps": "title" (max 7 words), "items": 3-4 steps (max 7 words each)
+- "stat": "big" — a striking number (max 7 characters, e.g. "87%", "3x", "24/7"), "title" (max 7 words), "body" (max 20 words)
+- "compare": "title" (max 6 words), "items": exactly 2 — [the wrong / before, the right / after], max 10 words each
+- "quote": "body" — a customer review or a strong quote (max 25 words), "title" — who said it (max 4 words)
+- "cta": "title" (max 6 words), "body" (max 14 words), "big" — the action or keyword to comment (max 2 words)
+Every slide also gets: "highlight" — 1-2 words copied from its title (painted with a gradient), and "sticker" — one 3D sticker name
+from: {" ".join(STICKERS)}.
+Copy quality: every title is a complete punchy thought; one idea per slide; no filler, no exclamation spam; numbers must be realistic
+(never invent statistics about this business — use general, honest numbers or tips).
+Caption: 2-5 short lines ending with the CTA. Exactly 5 relevant hashtags (no spaces) ONLY in the "hashtags" field.
+JSON: {{"title": "...", "slides": [{{"layout": "...", "title": "...", "highlight": "...", "kicker": "...", "body": "...",
+"items": ["..."], "tone": "", "big": "...", "sticker": "..."}}], "caption": "...", "hashtags": ["#..."]}}"""
+
+
+def normalize_template(data: dict, slides: int, tid: str) -> dict:
+    title = _s(data.get("title"), 120)
+    out = []
+    for sl in data.get("slides") or []:
+        if not isinstance(sl, dict):
+            continue
+        items = [_s(x, 120) for x in (sl.get("items") or []) if isinstance(x, (str, int, float)) and _s(x, 120)][:6]
+        row = {"layout": sl.get("layout") if sl.get("layout") in T_LAYOUTS else "", "title": _s(sl.get("title"), 120),
+               "body": _s(sl.get("body"), 400), "items": items, "big": _s(sl.get("big"), 20), "highlight": _s(sl.get("highlight"), 60),
+               "kicker": _s(sl.get("kicker"), 40), "tone": sl.get("tone") if sl.get("tone") in ("pos", "neg") else "",
+               "sticker": sl.get("sticker") if sl.get("sticker") in STICKERS else ""}
+        if row["title"] or row["body"] or items or row["big"]:
+            out.append(row)
+    if not out:
+        raise ValueError("no slides")
+    out = out[:1] if slides == 1 else out[:max(2, min(slides + 2, 12))]
+    order = template_layouts(tid, len(out))
+    for i, sl in enumerate(out):
+        lay = sl["layout"]
+        if i == 0:
+            lay = "cover"
+        elif i == len(out) - 1:
+            lay = "cta"
+        elif lay in ("", "cover", "cta"):
+            lay = order[i]
+        if lay in ("list", "steps") and len(sl["items"]) < 2 or lay == "compare" and len(sl["items"]) < 2 \
+                or lay == "stat" and not sl["big"] or lay == "quote" and not (sl["body"] or sl["title"]):
+            lay = "text"
+        if lay == "compare":
+            sl["items"] = sl["items"][:2]
+        sl["layout"] = lay
+    style = {"palette": "brand", "font": "modern", "decor": "none", "bg": "gradient", "template": tid}
+    return {"title": title, "style": style, "slides": out, "caption": _caption(data)[0], "hashtags": _caption(data)[1]}
+
+
+def system_prompt(kind: str, lang: str, goal: str, *, slides: int = 7, seconds: int = 30, has_photo: bool = False, template: str = "") -> str:
     """slides == 1 — bitta reklama posti (poster)."""
     language = LANG_NAMES.get(lang, "Russian")
     goal_text = GOALS.get(goal, GOALS["sell"])
@@ -88,6 +193,8 @@ Goal of this content: {goal_text}.
 Write EVERYTHING the audience sees or hears in {language}. Natural spoken language, no bureaucratic phrases, emojis only where they help.
 {HOOK_RULES}
 Return ONLY a JSON object, no markdown."""
+    if kind == "carousel" and template_id(template):
+        return template_prompt(head, template_id(template), slides)
     if kind == "hooks":
         return head + """
 Task: write 10 different hooks for Reels on the given topic, each using a different trigger.
@@ -354,8 +461,10 @@ def _badges(v) -> list[dict]:
     return out[:6]
 
 
-def normalize(kind: str, data: dict, slides: int = 7) -> dict:
+def normalize(kind: str, data: dict, slides: int = 7, template: str = "") -> dict:
     """AI javobini xavfsiz va bir xil ko'rinishga keltiradi."""
+    if kind == "carousel" and template_id(template):
+        return normalize_template(data, slides, template_id(template))
     if kind in ("plan", "audit", "review"):
         return normalize_extra(kind, data)
     title = _s(data.get("title"), 120)

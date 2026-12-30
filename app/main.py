@@ -2438,7 +2438,11 @@ def content_generate(body: dict = Body(...), user: User = Depends(current_user),
             product, has_photo = catalog.catalog_text([p]), bool(p.image)
     if not topic and not product:
         err("empty")
-    if kind == "carousel" and not (content._img(body.get("photo")) and content._img(body.get("logo"))):
+    tid = content.template_id(body.get("template")) if kind == "carousel" else ""
+    if tid:  # premium shablon: rasm faqat "odam + sarlavha" dizaynida majburiy, logo ixtiyoriy
+        if tid.startswith("face-") and not content._img(body.get("photo")):
+            err("need_media")
+    elif kind == "carousel" and not (content._img(body.get("photo")) and content._img(body.get("logo"))):
         err("need_media")  # karusel va post doim rasm va logo bilan
     photo, logo = content._img(body.get("photo")), content._img(body.get("logo"))  # foydalanuvchi yuklagan rasmlar
     has_photo = has_photo or bool(photo)
@@ -2447,7 +2451,7 @@ def content_generate(body: dict = Body(...), user: User = Depends(current_user),
                     for m in ig.list_media(decrypt(acc.access_token_enc), limit=12) if m.get("caption")]
     except Exception:  # noqa: BLE001
         captions = []
-    system = content.system_prompt(kind, lang, goal, slides=slides, seconds=seconds, has_photo=has_photo)
+    system = content.system_prompt(kind, lang, goal, slides=slides, seconds=seconds, has_photo=has_photo, template=tid)
     prompt = content.user_prompt(topic, acc.ai_prompt or "", catalog.catalog_parts(products)[0], captions[:6],
                                  acc.username or "", product)
     data, error = None, ""
@@ -2460,7 +2464,7 @@ def content_generate(body: dict = Body(...), user: User = Depends(current_user),
             log.warning("content generate (%s) AI error: %s", kind, error)
             break
         try:
-            data = content.normalize(kind, content.parse_json(text, kind), slides)
+            data = content.normalize(kind, content.parse_json(text, kind), slides, template=tid)
             break
         except (ValueError, TypeError) as e:
             error = f"bad json: {e}"[:200]
@@ -2472,11 +2476,48 @@ def content_generate(body: dict = Body(...), user: User = Depends(current_user),
             if v:
                 data["style"][k] = v
     params = {"goal": goal, "lang": lang, "slides": slides, "seconds": seconds, "product_id": pid or None}
+    if tid:
+        params["template"] = tid
     d = ContentDraft(account_id=acc.id, kind=kind, topic=topic, params_json=json.dumps(params),
                      data_json=json.dumps(data, ensure_ascii=False))
     db.add(d)
     db.commit()
     return _draft_json(d)
+
+
+_cut_lock = threading.Lock()
+_cut_session = None
+
+
+@app.post("/api/content/cutout")
+def content_cutout(body: dict = Body(...), user: User = Depends(current_user)):
+    """Foydalanuvchi yuklagan rasmdan odamni fondan ajratadi (premium karusel uchun). rembg o'rnatilmagan bo'lsa — 503."""
+    url = str(body.get("image") or "")
+    name = url.rsplit("/uploads/", 1)[-1] if "/uploads/" in url else ""
+    if not name or "/" in name or "\\" in name or not name.startswith(f"{user.id}-") or not (UPLOAD_DIR / name).is_file():
+        err("bad_image")
+    try:
+        from PIL import Image
+        from rembg import new_session, remove
+    except ImportError:
+        err("cutout_unavailable", 503)
+    global _cut_session
+    try:
+        with _cut_lock:  # model katta — bir vaqtda bitta rasm
+            if _cut_session is None:
+                _cut_session = new_session("u2net_human_seg")
+            im = Image.open(UPLOAD_DIR / name).convert("RGB")
+            im.thumbnail((1600, 1600))
+            out = remove(im, session=_cut_session, post_process_mask=True)
+    except Exception as e:  # noqa: BLE001
+        log.warning("cutout failed: %s", e)
+        err("cutout_failed", 500)
+    box = out.getbbox()
+    if not box:
+        err("cutout_failed", 500)
+    new = f"{user.id}-{secrets.token_hex(10)}.png"
+    out.crop(box).save(UPLOAD_DIR / new, optimize=True)
+    return {"image": new, "image_url": f"{settings.APP_URL}/uploads/{new}"}
 
 
 MAX_FRAMES, MAX_FRAME_B64 = 8, 450_000

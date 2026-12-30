@@ -11,8 +11,9 @@ export type Slide = {
   note?: string       // poster: qo'shimcha qator (jadval, manzil…)
   note_icon?: string
   badges?: Badge[]    // ikon + qisqa yozuv (afzalliklar)
+  sticker?: string    // premium shablon: 3D stiker nomi
 }
-export type Style = { palette: string; font: string; decor: string; bg?: string; bg_image?: string; photo?: string; logo?: string }
+export type Style = { palette: string; font: string; decor: string; bg?: string; bg_image?: string; photo?: string; logo?: string; template?: string }
 
 type Pal = { bg: [string, string]; text: string; body: string; accent: string; onAccent: string; muted: string; card: string; mark?: string }
 export const PALETTES: Record<string, Pal> = {
@@ -60,7 +61,7 @@ export function ensureFontsCss(): Promise<void> {
     fontsCss = new Promise(res => {
       const l = document.createElement('link')
       l.rel = 'stylesheet'
-      l.href = 'https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800&family=Unbounded:wght@700&family=Manrope:wght@500;600;700;800&family=Playfair+Display:wght@700&family=Inter:wght@400;600;700;800&family=Rubik:wght@500;600;700;800&display=swap'
+      l.href = 'https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800;900&family=Unbounded:wght@700&family=Manrope:wght@500;600;700;800&family=Playfair+Display:wght@700&family=Inter:wght@400;600;700;800&family=Rubik:wght@500;600;700;800&display=swap'
       l.onload = () => res()
       l.onerror = () => res()
       setTimeout(res, 5000)
@@ -126,7 +127,7 @@ export function isCutout(img: HTMLImageElement): boolean {
 }
 
 /** Rasmni (x, y, w, h) maydonga "cover" qilib chizadi */
-function coverImg(ctx: Ctx, img: HTMLImageElement, x: number, y: number, w: number, h: number, focusY = 0.3) {
+export function coverImg(ctx: Ctx, img: HTMLImageElement, x: number, y: number, w: number, h: number, focusY = 0.3) {
   const r = Math.max(w / img.width, h / img.height)
   const sw = w / r, sh = h / r
   ctx.drawImage(img, (img.width - sw) / 2, (img.height - sh) * focusY, sw, sh, x, y, w, h)
@@ -175,11 +176,11 @@ function iconDisc(ctx: Ctx, name: string, cx: number, cy: number, r: number, bg:
 
 // ---------------------------------------------------------------- matn
 
-type Font = { family: string; weight: number; size: number; lh: number }
-const fontStr = (f: Font) => `${f.weight} ${f.size}px "${f.family}", ${FALLBACK}`
-const norm = (w: string) => w.toLowerCase().replace(/[^\p{L}\p{N}%]/gu, '')
+export type Font = { family: string; weight: number; size: number; lh: number }
+export const fontStr = (f: Font) => `${f.weight} ${f.size}px "${f.family}", ${FALLBACK}`
+export const norm = (w: string) => w.toLowerCase().replace(/[^\p{L}\p{N}%]/gu, '')
 
-function lines(ctx: Ctx, text: string, f: Font, width: number): string[][] {
+export function lines(ctx: Ctx, text: string, f: Font, width: number): string[][] {
   ctx.font = fontStr(f)
   const out: string[][] = []
   for (const para of (text || '').split('\n')) {
@@ -194,7 +195,7 @@ function lines(ctx: Ctx, text: string, f: Font, width: number): string[][] {
 }
 
 /** Matn maxLines qatorga sig'guncha (va bitta so'z kenglikdan oshmaguncha) shriftni kichraytiradi. */
-function fit(ctx: Ctx, text: string, family: string, weight: number, size: number, min: number, maxLines: number, width = CW, lh = 1.15) {
+export function fit(ctx: Ctx, text: string, family: string, weight: number, size: number, min: number, maxLines: number, width = CW, lh = 1.15) {
   let f: Font = { family, weight, size, lh }
   const over = (ls: string[][]) => ls.length > maxLines || ls.some(l => l.length === 1 && ctx.measureText(l[0]).width > width)
   let ls = lines(ctx, text, f, width)
@@ -229,7 +230,7 @@ function drawLines(ctx: Ctx, ls: string[][], f: Font, x: number, y: number, p: P
   })
 }
 
-function rrect(ctx: Ctx, x: number, y: number, w: number, h: number, r: number) {
+export function rrect(ctx: Ctx, x: number, y: number, w: number, h: number, r: number) {
   r = Math.max(0, Math.min(r, w / 2, h / 2))
   ctx.beginPath()
   ctx.moveTo(x + r, y)

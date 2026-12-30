@@ -1184,6 +1184,42 @@ def test_ai_content_assistant(client, monkeypatch):
     assert len(client.get(f"/api/content?account_id={acc}").json()["items"]) == 3  # hooks, reels, post
 
 
+def test_premium_template_carousel(client, monkeypatch):
+    from app import content, services
+    import app.main as main_mod
+    acc = S["acc"]
+    monkeypatch.setattr(services, "ai_available", lambda db: True)
+    monkeypatch.setattr(main_mod, "content_limit", lambda u: None)
+    seen = {}
+    ans = {"title": "Aksiya", "slides": [
+        {"layout": "text", "title": "Yangi yil", "big": "-20%", "sticker": "gift", "highlight": "yil"},
+        {"layout": "list", "title": "Nima kiradi", "items": ["a"], "sticker": "nope"},
+        {"layout": "stat", "title": "Tez", "big": "2 s"},
+        {"layout": "compare", "title": "Oldin/keyin", "items": ["x", "y", "z"]},
+        {"layout": "list", "title": "Oxiri", "body": "Yozing", "big": "BOT"}], "caption": "c", "hashtags": ["#a"]}
+
+    def fake(db, system, text, json_mode=False, max_tokens=8000, task="chat", prefer_backup=False, images=None):
+        seen["system"] = system
+        return json.dumps(ans), None
+    monkeypatch.setattr(services, "ai_complete", fake)
+    d = client.post("/api/content/generate", json={"account_id": acc, "kind": "carousel", "topic": "Chegirma", "slides": 5,
+                                                    "template": "promo-neon"}, headers=H).json()
+    assert "FIXED premium" in seen["system"] and '"cover", "list", "stat", "text", "cta"' in seen["system"]
+    assert d["data"]["style"]["template"] == "promo-neon" and d["params"]["template"] == "promo-neon"
+    sl = d["data"]["slides"]
+    assert [x["layout"] for x in sl] == ["cover", "text", "stat", "compare", "cta"]
+    assert sl[0]["sticker"] == "gift" and sl[1]["sticker"] == "" and sl[3]["items"] == ["x", "y"]
+    # "odam + sarlavha" shablonida rasm majburiy; noma'lum shablon — oddiy karusel kabi (rasm va logo kerak)
+    assert client.post("/api/content/generate", json={"account_id": acc, "kind": "carousel", "topic": "t", "template": "face-ocean"},
+                       headers=H).json()["error"] == "need_media"
+    assert client.post("/api/content/generate", json={"account_id": acc, "kind": "carousel", "topic": "t", "template": "x-y"},
+                       headers=H).json()["error"] == "need_media"
+    assert content.template_layouts("edu-clean", 10) == ["cover", "stat", "list", "steps", "text", "stat", "stat", "list", "steps", "cta"]
+    assert content.template_id("face-neon") == "face-neon" and content.template_id("face-pink") == ""
+    # fonni olib tashlash: begona fayl rad etiladi
+    assert client.post("/api/content/cutout", json={"image": "/uploads/999-x.png"}, headers=H).json()["error"] == "bad_image"
+
+
 def test_ai_content_plan_audit_review(client, monkeypatch):
     from app import instagram as ig_mod, services
     import app.main as main_mod

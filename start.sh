@@ -134,6 +134,14 @@ fi
 [ -x "$APP_DIR/venv/bin/python" ] || $PY -m venv "$APP_DIR/venv"
 "$APP_DIR/venv/bin/pip" install -q --upgrade pip
 "$APP_DIR/venv/bin/pip" install -q -r "$APP_DIR/requirements.txt"
+# Ixtiyoriy: rasm fonini olib tashlash (premium karusel). Xato bo'lsa ham o'rnatish davom etadi.
+mkdir -p "$APP_DIR/data/u2net"
+if "$APP_DIR/venv/bin/pip" install -q -r "$APP_DIR/requirements-ai.txt"; then
+    U2NET_HOME="$APP_DIR/data/u2net" "$APP_DIR/venv/bin/python" -c "from rembg import new_session; new_session('u2net_human_seg')" >/dev/null 2>&1 \
+        && ok "Rasm fonini olib tashlash tayyor" || warn "rembg modeli yuklanmadi — birinchi so'rovda yuklanadi"
+else
+    warn "rembg o'rnatilmadi — premium karuselda rasm ramkada qo'yiladi"
+fi
 chown -R "$APP_USER:$APP_USER" "$APP_DIR"
 ok "Kutubxonalar o'rnatildi"
 
@@ -154,6 +162,7 @@ Wants=postgresql.service
 User=${APP_USER}
 WorkingDirectory=${APP_DIR}
 Environment=PYTHONUNBUFFERED=1
+Environment=U2NET_HOME=${APP_DIR}/data/u2net
 ExecStart=${APP_DIR}/venv/bin/uvicorn app.main:app --host 127.0.0.1 --port ${PORT} --workers 1 --proxy-headers
 Restart=always
 RestartSec=3

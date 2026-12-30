@@ -9,6 +9,7 @@ import { Onboarding } from './Home'
 import { uploadImage } from './Products'
 import { DEFAULT_STYLE, EDIT_FONTS, EDIT_LAYOUTS, EDIT_PALETTES, FONTS, ICON_NAMES, PALETTES, PHOTO_LAYOUTS, H, W, drawSlide, layoutOf, loadFonts, loadImage, type Badge, type Slide, type Style } from './carousel'
 import { ICONS } from './icons'
+import { CATEGORIES, DESIGNS, DESIGN_CAT, PHOTO_DESIGNS, P_LAYOUTS, STICKERS, THEMES, THEME_KEYS, TEMPLATES, drawPremium, loadPremiumFonts, loadStickers, pLayout, parseTemplate, stickerNames, stickerUrl, templateThumb } from './premium'
 
 type Kind = 'hooks' | 'reels' | 'carousel' | 'plan' | 'audit' | 'review'
 type Goal = 'sell' | 'engage' | 'expert' | 'story'
@@ -457,6 +458,12 @@ function SlideCanvas({ s, i, total, style, handle, photo, register, className }:
     if (!el) return
     let live = true
     const sample = [s.title, s.body, s.kicker || '', s.note || '', ...(s.items || []), ...(s.badges || []).map(b => b.text), s.big || ''].join(' ')
+    const tpl = parseTemplate(style.template)
+    if (tpl) {
+      Promise.all([loadPremiumFonts(sample), loadStickers(stickerNames(tpl.design, [s])), loadImage(style.photo || ''), loadImage(style.logo || '')])
+        .then(([, st, im, lo]) => { if (live) drawPremium(el, s, i, total, style, handle, { stickers: st, img: im, logo: lo }) })
+      return () => { live = false }
+    }
     const usesPhoto = PHOTO_LAYOUTS.includes(layoutOf(s, i, total))
     const img = usesPhoto ? loadImage(s.image || style.photo || photo) : Promise.resolve(null)
     const bg = style.bg === 'photo' && style.bg_image ? loadImage(style.bg_image) : Promise.resolve(null)
@@ -566,6 +573,99 @@ function SlideEditor({ s, lay, mainPhoto, onChange }: { s: Slide; lay: string; m
   )
 }
 
+/** Premium shablon rasmchasi (namunaviy matn bilan) */
+function TplThumb({ id, lang, on, onClick, label }: { id: string; lang: string; on: boolean; onClick: () => void; label: string }) {
+  const [src, setSrc] = useState('')
+  useEffect(() => { let live = true; templateThumb(id, lang).then(u => { if (live) setSrc(u) }); return () => { live = false } }, [id, lang])
+  return (
+    <button type="button" onClick={onClick} className={`group relative overflow-hidden rounded-xl ring-2 transition ${on ? 'ring-brand-500' : 'ring-transparent hover:ring-brand-200'}`}>
+      {src ? <img src={src} alt="" className="aspect-[4/5] w-full object-cover transition group-hover:scale-[1.02]" /> : <div className="aspect-[4/5] w-full animate-pulse bg-soft" />}
+      <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-2 pb-1.5 pt-5 text-left text-[11px] font-semibold text-white">{label}</span>
+      {on && <span className="absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full bg-brand-600 text-white"><Check className="h-3.5 w-3.5" /></span>}
+    </button>
+  )
+}
+
+/** 50 ta tayyor shablon galereyasi: foydalanuvchi tanlaydi, AI shu shablonni to'ldiradi */
+function TemplateGallery({ value, onChange }: { value: string; onChange: (id: string) => void }) {
+  const { t, lang } = useI18n()
+  const [cat, setCat] = useState<string>('')
+  const list = TEMPLATES.filter(id => !cat || DESIGN_CAT[parseTemplate(id)!.design] === cat)
+  const chip = (on: boolean) => `shrink-0 rounded-full px-3 py-1 text-[12.5px] font-semibold ${on ? 'bg-ink text-white' : 'bg-soft text-ink-2 hover:bg-[#e9e9ee]'}`
+  return (
+    <div>
+      <div className="mb-2 text-[13px] font-bold">{t('cnt.tpl_title')}</div>
+      <div className="scrollbar-thin mb-2.5 flex gap-1.5 overflow-x-auto pb-1">
+        <button type="button" onClick={() => setCat('')} className={chip(!cat)}>{t('cnt.tpl_all')}</button>
+        {CATEGORIES.map(c => <button type="button" key={c} onClick={() => setCat(c)} className={chip(cat === c)}>{t(`cnt.cat.${c}` as TKey)}</button>)}
+      </div>
+      <div className="scrollbar-thin grid max-h-[520px] grid-cols-3 gap-2 overflow-y-auto p-0.5 sm:grid-cols-4 lg:grid-cols-5">
+        <button type="button" onClick={() => onChange('')}
+          className={`flex aspect-[4/5] flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed p-2 text-center transition ${!value ? 'border-brand-400 bg-brand-50' : 'border-line hover:bg-soft'}`}>
+          <Sparkles className="h-6 w-6 text-brand-600" />
+          <span className="text-[12.5px] font-bold">{t('cnt.tpl_ai')}</span>
+          <span className="text-[11px] leading-snug text-ink-3">{t('cnt.tpl_ai_d')}</span>
+        </button>
+        {list.map(id => <TplThumb key={id} id={id} lang={lang} on={value === id} onClick={() => onChange(id)} label={t(`cnt.dz.${parseTemplate(id)!.design}` as TKey)} />)}
+      </div>
+    </div>
+  )
+}
+
+/** Premium shablon slaydi maydonlari */
+function PremiumEditor({ s, lay, onChange }: { s: Slide; lay: string; onChange: (p: Partial<Slide>) => void }) {
+  const { t } = useI18n()
+  const [open, setOpen] = useState(false)
+  const hasItems = ['list', 'steps', 'compare', 'cover'].includes(lay)
+  const hasBig = ['stat', 'cta', 'cover'].includes(lay)
+  return (
+    <div className="space-y-3">
+      <Field label={t('cnt.f.title')}>
+        <div className="relative flex gap-2">
+          <button type="button" onClick={() => setOpen(o => !o)} className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-line hover:bg-soft" title={t('cnt.f.sticker')}>
+            <img src={stickerUrl(s.sticker || 'sparkles')} alt="" className="h-6 w-6" />
+          </button>
+          {open && (
+            <div className="absolute left-0 top-10 z-30 grid w-[272px] grid-cols-8 gap-0.5 rounded-xl border border-line bg-white p-1.5 shadow-pop">
+              {STICKERS.map(n => <button key={n} type="button" onClick={() => { onChange({ sticker: n }); setOpen(false) }} className={`grid h-7 w-7 place-items-center rounded-md ${s.sticker === n ? 'bg-brand-100' : 'hover:bg-soft'}`}><img src={stickerUrl(n)} alt={n} className="h-5 w-5" /></button>)}
+            </div>
+          )}
+          <input className="input text-[13.5px] font-semibold" value={s.title} maxLength={120} onChange={e => onChange({ title: e.target.value })} />
+        </div>
+      </Field>
+      <Field label={t('cnt.f.highlight')}>
+        <input className="input text-[13px]" value={s.highlight || ''} maxLength={60} onChange={e => onChange({ highlight: e.target.value })} />
+      </Field>
+      {['text', 'cover'].includes(lay) && (
+        <Field label={t('cnt.f.kicker')}><input className="input text-[13px]" value={s.kicker || ''} maxLength={40} onChange={e => onChange({ kicker: e.target.value })} /></Field>
+      )}
+      {!['list', 'steps', 'compare'].includes(lay) && (
+        <Field label={t('cnt.f.body')}>
+          <textarea className="input resize-y text-[13px]" rows={lay === 'text' || lay === 'quote' ? 4 : 2} value={s.body} maxLength={400} onChange={e => onChange({ body: e.target.value })} />
+        </Field>
+      )}
+      {hasItems && (
+        <Field label={t('cnt.f.items')}>
+          {lay === 'list' && (
+            <div className="mb-1.5 flex gap-1.5">
+              {([['', '01'], ['pos', '✓'], ['neg', '✕']] as const).map(([v, l]) => (
+                <button key={v} onClick={() => onChange({ tone: v })} className={`flex-1 rounded-lg border py-1 text-[12.5px] font-bold ${(s.tone || '') === v ? 'border-brand-300 bg-brand-50 text-brand-700' : 'border-line hover:bg-soft'}`}>{l}</button>
+              ))}
+            </div>
+          )}
+          <textarea className="input resize-y text-[13px]" rows={lay === 'compare' || lay === 'cover' ? 2 : 5} value={(s.items || []).join('\n')}
+            onChange={e => onChange({ items: e.target.value.split('\n').slice(0, 6) })} />
+        </Field>
+      )}
+      {hasBig && (
+        <Field label={t(lay === 'cta' ? 'cnt.f.big' : 'cnt.f.number')}>
+          <input className="input text-[13px]" value={s.big || ''} maxLength={20} onChange={e => onChange({ big: e.target.value })} />
+        </Field>
+      )}
+    </div>
+  )
+}
+
 function CarouselView({ draft, photo, onSaved }: { draft: Draft; photo: string; onSaved: (d: Draft) => void }) {
   const { t } = useI18n()
   const { account } = useAuth()
@@ -596,7 +696,8 @@ function CarouselView({ draft, photo, onSaved }: { draft: Draft; photo: string; 
   }
   const cur = slides[sel] || slides[0]
   if (!cur) return null
-  const lay = layoutOf(cur, sel, slides.length)
+  const ptpl = parseTemplate(style.template)
+  const lay = ptpl ? pLayout(cur, sel, slides.length) : layoutOf(cur, sel, slides.length)
   const handle = account?.username || ''
   const mainPhoto = style.photo || photo
   const chip = (on: boolean) => `rounded-lg border px-2.5 py-1 text-[12px] font-semibold transition ${on ? 'border-brand-300 bg-brand-50 text-brand-700' : 'border-line hover:bg-soft'}`
@@ -636,7 +737,16 @@ function CarouselView({ draft, photo, onSaved }: { draft: Draft; photo: string; 
           </div>
           <div className="space-y-4 p-4">
             {tab === 'slide' ? <>
-              {slides.length > 1 && (
+              {ptpl && slides.length > 1 && (
+                <Field label={t('cnt.layout')}>
+                  <div className="grid grid-cols-3 gap-1">
+                    {P_LAYOUTS.filter(l => sel === 0 ? l === 'cover' : l !== 'cover').map(l => (
+                      <button key={l} onClick={() => edit(sel, { layout: l })} className={`truncate rounded-lg border px-1.5 py-1.5 text-[12px] font-semibold ${lay === l ? 'border-brand-300 bg-brand-50 text-brand-700' : 'border-line text-ink-2 hover:bg-soft'}`}>{t(`cnt.l.${l}` as TKey)}</button>
+                    ))}
+                  </div>
+                </Field>
+              )}
+              {!ptpl && slides.length > 1 && (
                 <Field label={t('cnt.layout')}>
                   <div className="grid grid-cols-3 gap-1">
                     {EDIT_LAYOUTS.map(l => (
@@ -645,7 +755,27 @@ function CarouselView({ draft, photo, onSaved }: { draft: Draft; photo: string; 
                   </div>
                 </Field>
               )}
-              <SlideEditor s={cur} lay={lay} mainPhoto={mainPhoto} onChange={p => edit(sel, p)} />
+              {ptpl ? <PremiumEditor s={cur} lay={lay} onChange={p => edit(sel, p)} /> : <SlideEditor s={cur} lay={lay} mainPhoto={mainPhoto} onChange={p => edit(sel, p)} />}
+            </> : ptpl ? <>
+              <div className="flex gap-4">
+                <ImageTile url={style.photo || ''} label={t('cnt.photo')} onChange={u => setStyle(s => ({ ...s, photo: u || undefined }))} />
+                <ImageTile url={style.logo || ''} label={t('cnt.logo')} onChange={u => setStyle(s => ({ ...s, logo: u || undefined }))} />
+              </div>
+              <Field label={t('cnt.tpl_theme')}>
+                <div className="flex flex-wrap gap-2">
+                  {THEME_KEYS.map(k => {
+                    const th = THEMES[k]
+                    return <button key={k} title={k} onClick={() => setStyle(s => ({ ...s, template: `${ptpl.design}-${k}` }))}
+                      className={`h-9 w-9 rounded-full border-2 transition ${ptpl.theme === k ? 'scale-110 border-ink' : 'border-line'}`}
+                      style={{ background: `linear-gradient(135deg, ${th.bg[1]} 50%, ${th.grad[1]} 50%)` }} />
+                  })}
+                </div>
+              </Field>
+              <Field label={t('cnt.layout')}>
+                <div className="grid grid-cols-2 gap-1">
+                  {DESIGNS.map(d => <button key={d} onClick={() => setStyle(s => ({ ...s, template: `${d}-${ptpl.theme}` }))} className={`truncate rounded-lg border px-1.5 py-1.5 text-[12px] font-semibold ${ptpl.design === d ? 'border-brand-300 bg-brand-50 text-brand-700' : 'border-line text-ink-2 hover:bg-soft'}`}>{t(`cnt.dz.${d}` as TKey)}</button>)}
+                </div>
+              </Field>
             </> : <>
               <div className="flex gap-4">
                 <ImageTile url={style.photo || ''} label={t('cnt.photo')} onChange={u => setStyle(s => ({ ...s, photo: u || undefined }))} />
@@ -703,10 +833,12 @@ export default function Content() {
   const [frames, setFrames] = useState<string[]>([])
   const [videoName, setVideoName] = useState('')
   const [reading, setReading] = useState(false)
+  const [tpl, setTpl] = useState('')
+  const [cutting, setCutting] = useState(false)
   const mediaKey = `cf_media_${account?.id || 0}`
-  const [media, setMediaState] = useState<{ photo?: string; logo?: string }>({})
+  const [media, setMediaState] = useState<{ photo?: string; logo?: string; cut?: string }>({})
   useEffect(() => { try { setMediaState(JSON.parse(localStorage.getItem(mediaKey) || '{}')) } catch { setMediaState({}) } }, [mediaKey])
-  const setMedia = (p: { photo?: string; logo?: string }) => setMediaState(m => {
+  const setMedia = (p: { photo?: string; logo?: string; cut?: string }) => setMediaState(m => {
     const n = { ...m, ...p }
     try { localStorage.setItem(mediaKey, JSON.stringify(n)) } catch { /* */ }
     return n
@@ -733,10 +865,12 @@ export default function Content() {
     const k = over?.kind ?? kind, tp = (over?.topic ?? topic).trim()
     if (TOPIC_KINDS.includes(k) && !tp && !productId) { toast(t('cnt.need_topic')); return }
     if (k === 'review' && frames.length < 2) { toast(t('cnt.need_video'), 'error'); return }
-    if (k === 'carousel' && (!media.photo || !media.logo)) { toast(t('cnt.need_media'), 'error'); return }
+    const tp0 = k === 'carousel' ? parseTemplate(tpl) : null
+    if (k === 'carousel' && !tp0 && (!media.photo || !media.logo)) { toast(t('cnt.need_media'), 'error'); return }
+    if (tp0 && PHOTO_DESIGNS.includes(tp0.design) && !media.cut) { toast(t('cnt.need_photo'), 'error'); return }
     setBusy(true)
     try {
-      const d = await api.post<Draft>('/api/content/generate', { account_id: account.id, kind: k, topic: tp, goal, lang: clang, slides, seconds, days, product_id: TOPIC_KINDS.includes(k) ? productId || null : null, photo: media.photo || '', logo: media.logo || '', frames: k === 'review' ? frames : undefined })
+      const d = await api.post<Draft>('/api/content/generate', { account_id: account.id, kind: k, topic: tp, goal, lang: clang, slides, seconds, days, product_id: TOPIC_KINDS.includes(k) ? productId || null : null, photo: (tp0 ? media.cut : media.photo) || '', logo: media.logo || '', template: tp0 ? tpl : undefined, frames: k === 'review' ? frames : undefined })
       setCur(d)
       load()
       setTimeout(() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
@@ -766,6 +900,15 @@ export default function Content() {
     try { setFrames(await videoFrames(f)); setVideoName(f.name) }
     catch { setFrames([]); setVideoName(''); toast(t('cnt.video_bad'), 'error') }
     finally { setReading(false) }
+  }
+  const tplInfo = parseTemplate(tpl)
+  const pickCut = async (url: string) => {
+    if (!url) { setMedia({ cut: '' }); return }
+    setMedia({ cut: url })
+    setCutting(true)
+    try { setMedia({ cut: (await api.post<{ image_url: string }>('/api/content/cutout', { image: url })).image_url }) }
+    catch { toast(t('cnt.cut_fail')) }
+    finally { setCutting(false) }
   }
   const KIcon = (k: Kind) => KINDS.find(x => x.k === k)!.icon
 
@@ -806,6 +949,7 @@ export default function Content() {
                 <input type="file" accept="video/*" className="hidden" onChange={e => { pickVideo(e.target.files?.[0]); e.target.value = '' }} />
               </label>
             )}
+            {kind === 'carousel' && <TemplateGallery value={tpl} onChange={id => { setTpl(id); if (id && slides === 1 && !PHOTO_DESIGNS.includes(parseTemplate(id)!.design)) setSlides(7) }} />}
             {kind === 'audit' && <p className="rounded-xl bg-soft/70 px-3 py-2.5 text-[13px] text-ink-2">{t('cnt.audit_hint')}</p>}
             <div>
               <label className="mb-1.5 block text-[13px] font-bold">{kind === 'audit' ? t('cnt.audit_focus') : kind === 'review' ? t('cnt.review_notes') : t('cnt.topic')}</label>
@@ -861,17 +1005,27 @@ export default function Content() {
               )}
             </div>
 
-            {kind === 'carousel' && (
+            {kind === 'carousel' && !tplInfo && (
               <div className="flex items-center gap-4 rounded-xl bg-soft/70 p-3">
                 <ImageTile url={media.photo || ''} label={t('cnt.photo')} onChange={u => setMedia({ photo: u })} />
                 <ImageTile url={media.logo || ''} label={t('cnt.logo')} onChange={u => setMedia({ logo: u })} />
                 <p className="min-w-0 flex-1 text-[12.5px] leading-snug text-ink-3">{t('cnt.photo_hint')}</p>
               </div>
             )}
+            {kind === 'carousel' && tplInfo && (
+              <div className="flex items-center gap-4 rounded-xl bg-soft/70 p-3">
+                {PHOTO_DESIGNS.includes(tplInfo.design) && <ImageTile url={media.cut || ''} label={t('cnt.photo')} onChange={pickCut} />}
+                <ImageTile url={media.logo || ''} label={t('cnt.logo')} onChange={u => setMedia({ logo: u })} />
+                <p className="min-w-0 flex-1 text-[12.5px] leading-snug text-ink-3">
+                  {cutting ? <span className="inline-flex items-center gap-1.5 font-semibold text-brand-700"><Loader2 className="h-4 w-4 animate-spin" />{t('cnt.cutting')}</span>
+                    : PHOTO_DESIGNS.includes(tplInfo.design) ? t('cnt.tpl_photo') : t('cnt.photo_hint')}
+                </p>
+              </div>
+            )}
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
               <span className="text-[12px] text-ink-4">{list ? t('cnt.used', { n: list.used_today, max: list.daily_limit ?? '∞' }) : ''}</span>
-              <Button size="lg" loading={busy} disabled={list ? !list.ai_available || locked || reading : false} onClick={() => generate()}>
+              <Button size="lg" loading={busy} disabled={list ? !list.ai_available || locked || reading || cutting : false} onClick={() => generate()}>
                 {!busy && <Wand2 className="h-4 w-4" />}{busy ? t('cnt.writing') : t('cnt.generate')}
               </Button>
             </div>
