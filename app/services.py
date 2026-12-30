@@ -462,6 +462,18 @@ def ai_chat_json(db: Session, system: str, history: list[dict],
     return _ai_call(db, system, history, json_mode=True, max_tokens=2048, prefer_backup=prefer_backup)
 
 
+def ai_converse(db: Session, system: str, history: list[dict], json_mode: bool = True, max_tokens: int = 1200,
+                task: str = "chat", prefer_backup: bool = False) -> tuple[str | None, str | None]:
+    """Ko'p xabarli suhbat (AI kontent chati). Tarix chaqiruvchi tomonidan qisqartirilgan bo'lishi kerak."""
+    if not ai_available(db):
+        return None, "not configured"
+    history = _clean_history(history)
+    if not history:
+        return None, "empty history"
+    return _ai_call(db, system, history, json_mode=json_mode, max_tokens=max_tokens, task=task,
+                    prefer_backup=prefer_backup)
+
+
 def has_backup(db: Session) -> bool:
     """auto rejimida Claude zaxirasi bormi (yaroqsiz javobni qayta so'rash uchun)."""
     return ai_provider(db) == "auto" and bool(get_secret(db, "anthropic_api_key"))

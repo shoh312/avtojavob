@@ -2513,3 +2513,44 @@ def test_claude_prompt_cache_and_cost(monkeypatch):
         services._claude(db, "X", [{"role": "user", "content": "hi"}], task="creative")
         # bir martalik so'rov (kontent): kesh yozilmaydi (1.25x behuda), o'ylash ham o'chiq
         assert seen["thinking"] == {"type": "disabled"} and seen["system"] == [{"type": "text", "text": "X"}]
+
+
+def test_content_chat_refine_and_limits(client, monkeypatch):
+    from app import services
+    import app.main as main_mod
+    acc = S["acc"]
+    monkeypatch.setattr(services, "ai_available", lambda db: True)
+    monkeypatch.setattr(main_mod, "content_limit", lambda u: None)
+    monkeypatch.setattr(main_mod, "chat_limit", lambda u: None)
+    monkeypatch.setattr(services, "ai_complete", lambda db, s, t, **k: (json.dumps(
+        {"title": "H", "hooks": [{"text": "Birinchi hook", "type": "q", "why": "w"}]}), None))
+    d = client.post("/api/content/generate", json={"account_id": acc, "kind": "hooks", "topic": "Sumka"}, headers=H).json()
+    seen = {}
+
+    def conv(db, system, history, json_mode=True, max_tokens=1200, task="chat", prefer_backup=False):
+        seen["system"], seen["history"] = system, history
+        if "Current JSON" in system:
+            return json.dumps({"reply": "Qisqartirdim", "data": {"title": "H", "hooks": [{"text": "Qisqa hook"}]}}), None
+        return json.dumps({"reply": "Mana g'oya", "action": {"kind": "carousel", "topic": "Yangi yil"}}), None
+    monkeypatch.setattr(services, "ai_converse", conv)
+    r = client.post("/api/content/chat", json={"account_id": acc, "draft_id": d["id"], "text": "qisqaroq qil"}, headers=H).json()
+    assert r["draft"]["data"]["hooks"][0]["text"] == "Qisqa hook" and "Birinchi hook" in seen["system"]
+    assert [m["role"] for m in r["messages"]] == ["user", "assistant"] and r["messages"][1]["changed"]
+    # erkin suhbat: yangi "chat" qoralama, action qaytadi, generatsiya hisobiga kirmaydi
+    used = client.get(f"/api/content?account_id={acc}", headers=H).json()["used_today"]
+    c = client.post("/api/content/chat", json={"account_id": acc, "text": "Ertaga nima joylay?"}, headers=H).json()
+    assert c["draft"]["kind"] == "chat" and c["messages"][1]["action"] == {"kind": "carousel", "topic": "Yangi yil"}
+    assert "only help" in seen["system"]
+    lst = client.get(f"/api/content?account_id={acc}", headers=H).json()
+    assert lst["used_today"] == used and lst["chat_used"] >= 2
+    # tezlik va uzunlik cheklovi
+    assert client.post("/api/content/chat", json={"account_id": acc, "draft_id": c["draft"]["id"], "text": "yana"},
+                       headers=H).json()["error"] == "too_fast"
+    assert client.post("/api/content/chat", json={"account_id": acc, "text": "x" * 1001}, headers=H).json()["error"] == "too_long"
+    # kunlik limit
+    monkeypatch.setattr(main_mod, "chat_limit", lambda u: 2)
+    assert client.post("/api/content/chat", json={"account_id": acc, "text": "salom"}, headers=H).json()["error"] == "chat_limit"
+    monkeypatch.setattr(main_mod, "chat_limit", lambda u: 0)
+    assert client.post("/api/content/chat", json={"account_id": acc, "text": "salom"}, headers=H).json()["error"] == "plan_locked"
+    assert len(client.get(f"/api/content/{c['draft']['id']}/chat", headers=H).json()["messages"]) == 2
+    assert client.delete(f"/api/content/{c['draft']['id']}", headers=H).json()["ok"]

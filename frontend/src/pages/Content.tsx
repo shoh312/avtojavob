@@ -1,5 +1,5 @@
 import { createElement, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { CalendarDays, Check, History, ChevronLeft, ChevronRight, Clapperboard, Upload, Copy, Download, Film, GalleryHorizontalEnd, Lightbulb, Loader2, Lock, Palette, PenLine, Plus, ScanSearch, Sparkles, Trash2, Video, Wand2, X } from 'lucide-react'
+import { CalendarDays, Check, History, MessageCircle, Send, ChevronLeft, ChevronRight, Clapperboard, Upload, Copy, Download, Film, GalleryHorizontalEnd, Lightbulb, Loader2, Lock, Palette, PenLine, Plus, ScanSearch, Sparkles, Trash2, Video, Wand2, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { api, ApiError } from '../api'
 import { useAuth } from '../auth'
@@ -11,7 +11,7 @@ import { DEFAULT_STYLE, EDIT_FONTS, EDIT_LAYOUTS, EDIT_PALETTES, FONTS, ICON_NAM
 import { ICONS } from './icons'
 import { CATEGORIES, DESIGNS, DESIGN_CAT, PHOTO_DESIGNS, P_LAYOUTS, STICKERS, THEMES, THEME_KEYS, TEMPLATES, drawPremium, loadPremiumFonts, loadStickers, pLayout, parseTemplate, stickerNames, stickerUrl, templateThumb } from './premium'
 
-type Kind = 'hooks' | 'reels' | 'carousel' | 'plan' | 'audit' | 'review'
+type Kind = 'chat' | 'hooks' | 'reels' | 'carousel' | 'plan' | 'audit' | 'review'
 type Goal = 'sell' | 'engage' | 'expert' | 'story'
 type Hook = { text: string; type: string; why: string }
 type Scene = { time: string; visual: string; voice: string; text: string }
@@ -31,9 +31,11 @@ type Data = {
   parts?: { name: string; score: number | null; comment: string }[]; improvements?: string[]; script?: Scene[]
 }
 type Draft = { id: number; kind: Kind; topic: string; title: string; created_at: string; data: Data; params: { goal?: Goal; lang?: Lang; slides?: number; seconds?: number; days?: number; product_id?: number | null } }
-type ListResp = { items: Draft[]; used_today: number; daily_limit: number | null; ai_available: boolean }
+type ListResp = { items: Draft[]; used_today: number; daily_limit: number | null; ai_available: boolean; chat_used?: number; chat_limit?: number | null }
+type ChatMsg = { id: number; role: 'user' | 'assistant'; text: string; action: { kind: Kind; topic: string } | null; changed: boolean }
 
 const KINDS: { k: Kind; icon: typeof Film; label: TKey; desc: TKey }[] = [
+  { k: 'chat', icon: MessageCircle, label: 'cnt.k.chat', desc: 'cnt.k.chat_d' },
   { k: 'hooks', icon: Lightbulb, label: 'cnt.k.hooks', desc: 'cnt.k.hooks_d' },
   { k: 'reels', icon: Clapperboard, label: 'cnt.k.reels', desc: 'cnt.k.reels_d' },
   { k: 'carousel', icon: GalleryHorizontalEnd, label: 'cnt.k.carousel', desc: 'cnt.k.carousel_d' },
@@ -817,6 +819,100 @@ function CarouselView({ draft, photo, onSaved }: { draft: Draft; photo: string; 
 
 // ---------------------------------------------------------------- sahifa
 
+/* ---------------------------------------------------------------- AI chat */
+
+function ChatBox({ draft, mode, chatUsed, chatLimit, onDraft, onAction }: {
+  draft: Draft | null; mode: 'free' | 'refine'; chatUsed: number; chatLimit: number | null | undefined
+  onDraft: (d: Draft, used: number) => void; onAction?: (a: { kind: Kind; topic: string }) => void
+}) {
+  const { t, lang } = useI18n()
+  const { account } = useAuth()
+  const toast = useToast()
+  const [msgs, setMsgs] = useState<ChatMsg[]>([])
+  const [text, setText] = useState('')
+  const [sending, setSending] = useState(false)
+  const endRef = useRef<HTMLDivElement>(null)
+  const did = draft?.id
+  useEffect(() => {
+    if (!did) { setMsgs([]); return }
+    api.get<{ messages: ChatMsg[] }>(`/api/content/${did}/chat`).then(r => setMsgs(r.messages)).catch(() => setMsgs([]))
+  }, [did])
+  useEffect(() => { if (msgs.length) endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }) }, [msgs.length, sending])
+
+  const send = async (raw?: string) => {
+    const v = (raw ?? text).trim()
+    if (!v || sending || !account) return
+    setSending(true)
+    setMsgs(m => [...m, { id: -Date.now(), role: 'user', text: v, action: null, changed: false }])
+    setText('')
+    try {
+      const r = await api.post<{ draft: Draft; messages: ChatMsg[]; chat_used: number }>('/api/content/chat', { account_id: account.id, draft_id: did || undefined, text: v, lang })
+      setMsgs(r.messages)
+      onDraft(r.draft, r.chat_used)
+    } catch (e) {
+      setMsgs(m => m.filter(x => x.id > 0))
+      setText(v)
+      const code = e instanceof ApiError ? e.code : ''
+      toast(code === 'chat_limit' ? t('cnt.chat_limit') : code === 'too_fast' ? t('cnt.chat_fast') : code === 'too_long' ? t('cnt.chat_long')
+        : code === 'thread_full' ? t('cnt.chat_full') : code === 'plan_locked' ? t('cnt.locked') : code === 'ai_unavailable' ? t('int.ai.unavailable')
+        : `${t('cnt.failed')}`, 'error')
+    } finally { setSending(false) }
+  }
+  const quick: TKey[] = mode === 'refine' ? ['cnt.q.shorter', 'cnt.q.stronger', 'cnt.q.other', 'cnt.q.simpler'] : ['cnt.q.f1', 'cnt.q.f2', 'cnt.q.f3', 'cnt.q.f4']
+  const left = chatLimit == null ? null : Math.max(0, chatLimit - chatUsed)
+  const free = mode === 'free'
+  return (
+    <div className={`card overflow-hidden ${free ? 'flex min-h-[560px] flex-col' : ''}`}>
+      <div className="flex items-center gap-2.5 border-b border-line px-4 py-3">
+        <span className="grid h-8 w-8 place-items-center rounded-lg bg-gradient-to-br from-brand-500 to-fuchsia-600 text-white"><MessageCircle className="h-4 w-4" /></span>
+        <div className="min-w-0 flex-1">
+          <div className="text-[14px] font-bold">{free ? t('cnt.k.chat') : t('cnt.refine')}</div>
+          <div className="truncate text-[12px] text-ink-3">{free ? t('cnt.chat_hint') : t('cnt.refine_hint')}</div>
+        </div>
+        {left != null && <span className={`rounded-full px-2.5 py-1 text-[11.5px] font-semibold ${left <= 5 ? 'bg-amber-50 text-amber-700' : 'bg-soft text-ink-3'}`}>{t('cnt.chat_left', { n: left })}</span>}
+      </div>
+      <div className={`scrollbar-thin space-y-3 overflow-y-auto px-4 py-4 ${free ? 'flex-1' : 'max-h-[420px]'}`}>
+        {!msgs.length && free && (
+          <div className="py-8 text-center">
+            <div className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-brand-500 to-fuchsia-600 text-white shadow-lg"><Sparkles className="h-6 w-6" /></div>
+            <div className="text-[16px] font-extrabold">{t('cnt.chat_hello')}</div>
+            <div className="mx-auto mt-1 max-w-sm text-[13px] text-ink-3">{t('cnt.chat_hello_d')}</div>
+          </div>
+        )}
+        {msgs.map(m => (
+          <div key={m.id} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+            <div className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-3.5 py-2.5 text-[13.5px] leading-relaxed ${m.role === 'user' ? 'rounded-br-md bg-ink text-white' : 'rounded-bl-md bg-soft text-ink'}`}>
+              {m.text}
+              {m.changed && <div className="mt-1.5 flex items-center gap-1 text-[11.5px] font-semibold text-emerald-600"><Check className="h-3.5 w-3.5" />{t('cnt.chat_updated')}</div>}
+              {m.action && onAction && (
+                <button onClick={() => onAction(m.action!)} className="mt-2 flex items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-[12.5px] font-bold text-brand-700 shadow-sm hover:bg-brand-50">
+                  <Wand2 className="h-3.5 w-3.5" />{t('cnt.chat_open', { tool: t(`cnt.k.${m.action.kind}` as TKey) })}
+                </button>
+              )}
+            </div>
+          </div>
+        ))}
+        {sending && <div className="flex justify-start"><div className="flex gap-1 rounded-2xl rounded-bl-md bg-soft px-4 py-3">{[0, 1, 2].map(i => <span key={i} className="h-1.5 w-1.5 animate-bounce rounded-full bg-ink-4" style={{ animationDelay: `${i * 120}ms` }} />)}</div></div>}
+        <div ref={endRef} />
+      </div>
+      <div className="border-t border-line p-3">
+        <div className="scrollbar-thin mb-2 flex gap-1.5 overflow-x-auto">
+          {quick.map(k => <button key={k} disabled={sending} onClick={() => send(t(k))} className="shrink-0 rounded-full border border-line bg-white px-3 py-1 text-[12px] font-semibold text-ink-2 hover:bg-soft disabled:opacity-50">{t(k)}</button>)}
+        </div>
+        <div className="flex items-end gap-2">
+          <textarea rows={1} maxLength={1000} value={text} onChange={e => setText(e.target.value)} disabled={left === 0}
+            onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }}
+            placeholder={left === 0 ? t('cnt.chat_limit') : free ? t('cnt.chat_ph') : t('cnt.refine_ph')}
+            className="input max-h-32 min-h-[42px] flex-1 resize-none text-[14px]" />
+          <button onClick={() => send()} disabled={sending || !text.trim() || left === 0} className="grid h-[42px] w-[42px] shrink-0 place-items-center rounded-xl bg-brand-600 text-white shadow-sm hover:bg-brand-700 disabled:opacity-40">
+            {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+          </button>
+        </div>
+      </div>
+    </div>
+  )
+}
+
 export default function Content() {
   const { t, lang } = useI18n()
   const { account } = useAuth()
@@ -896,6 +992,14 @@ export default function Content() {
     setKind('reels'); setTopic(hook)
     generate({ kind: 'reels', topic: hook })
   }
+  const onChatDraft = (d: Draft, used: number) => {
+    setCur(d)
+    setList(l => l ? { ...l, chat_used: used, items: l.items.some(x => x.id === d.id) ? l.items.map(x => x.id === d.id ? d : x) : [d, ...l.items] } : l)
+  }
+  const onAction = (a: { kind: Kind; topic: string }) => {
+    setKind(a.kind); setTopic(a.topic); setView('form'); window.scrollTo({ top: 0, behavior: 'smooth' })
+  }
+  const chatProps = { chatUsed: list?.chat_used ?? 0, chatLimit: list?.chat_limit, onDraft: onChatDraft, onAction }
   const examples: TKey[] = ['cnt.ex1', 'cnt.ex2', 'cnt.ex3']
   const locked = list?.daily_limit === 0
   const pickVideo = async (f?: File) => {
@@ -990,10 +1094,12 @@ export default function Content() {
                   {cur.kind === 'audit' && <AuditView d={cur.data} />}
                   {cur.kind === 'review' && <ReviewView d={cur.data} />}
                   {cur.kind === 'carousel' && <CarouselView draft={cur} photo={products.find(p => p.id === cur.params.product_id)?.image_url || ''} onSaved={d => { setCur(d); load() }} />}
+                  {cur.kind === 'chat' ? <ChatBox draft={cur} mode="free" {...chatProps} />
+                    : <div className="mt-5"><ChatBox draft={cur} mode="refine" {...chatProps} onAction={undefined} /></div>}
                 </>
               )}
             </div>
-          ) : <>
+          ) : kind === 'chat' ? <ChatBox key={`new-${list?.items.length ?? 0}`} draft={null} mode="free" {...chatProps} onDraft={(d, u) => { onChatDraft(d, u); setView('result') }} /> : <>
           {kind === 'carousel' && (
             <div className="card p-4 sm:p-5">
               <TemplateGallery value={tpl} onChange={id => { setTpl(id); if (id && slides === 1 && !PHOTO_DESIGNS.includes(parseTemplate(id)!.design)) setSlides(7) }} />

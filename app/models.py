@@ -456,6 +456,18 @@ class ContentDraft(Base):
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
 
 
+class ContentMessage(Base):
+    """AI kontent chati: natijani tahrirlash yoki erkin suhbat (kind="chat" qoralama) xabarlari."""
+
+    __tablename__ = "content_messages"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    draft_id: Mapped[int] = mapped_column(ForeignKey("content_drafts.id", ondelete="CASCADE"), index=True)
+    role: Mapped[str] = mapped_column(String(10))  # user | assistant
+    text: Mapped[str] = mapped_column(Text, default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow, index=True)
+
+
 class AiUsage(Base):
     """Har bir AI so'rovining token sarfi va taxminiy narxi (admin hisoboti uchun)."""
 

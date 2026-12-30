@@ -265,6 +265,62 @@ JSON: {{"title": "...", "style": {{"palette": "...", "font": "...", "decor": "..
 "caption": "...", "hashtags": ["#..."]}}"""
 
 
+# ---------------------------------------------------------------- chat
+
+CHAT_MAX_CHARS = 1000       # bitta xabar uzunligi
+CHAT_HISTORY = 10           # modelga yuboriladigan oxirgi xabarlar
+CHAT_THREAD_MAX = 40        # bitta suhbatdagi foydalanuvchi xabarlari (keyin — yangi suhbat)
+CHAT_COOLDOWN = 3           # soniya: ketma-ket xabarlar orasida
+ACTION_KINDS = ("hooks", "reels", "carousel", "plan")
+LANG_NAME = {"uz": "Uzbek (Latin)", "ru": "Russian", "tj": "Tajik (Cyrillic)", "en": "English"}
+
+
+def chat_prompt(lang: str, business: str, catalog: str, username: str) -> str:
+    return f"""You are the Instagram content assistant inside ChatFlow for one business (@{username or "account"}).
+You help ONLY with this business's Instagram/TikTok content and marketing: ideas, hooks, Reels scripts, captions,
+carousels, content plans, profile tips, analysing what works, answering questions about their posts.
+If the user asks about anything unrelated (homework, code, general chat, other businesses' tasks, politics, etc.),
+politely say in one sentence that you only help with Instagram content for their business, and offer a content idea instead.
+Reply in the language the user writes in (default {LANG_NAME.get(lang, "Russian")}). Be concise and practical:
+at most ~150 words, short lines or a short list, no long introductions.
+When a ready tool would serve the user better (they want hooks, a full Reels script, a carousel or a content plan),
+answer briefly and add an action so the app can open that tool with the topic filled in.
+
+About the business:
+{business or "(not provided)"}
+
+Products (may be empty):
+{catalog or "(none)"}
+
+Answer with ONE JSON object only:
+{{"reply": "your answer (plain text, may use - bullets)", "action": null or {{"kind": "hooks|reels|carousel|plan", "topic": "short topic"}}}}"""
+
+
+def refine_prompt(kind: str, lang: str) -> str:
+    return f"""You edit an existing Instagram content result of type "{kind}" (JSON below) for the user.
+Apply the user's instruction exactly and keep everything else unchanged: same JSON structure, same keys, same
+number of items unless the user asks otherwise. Keep the content language unless asked to translate
+(default {LANG_NAME.get(lang, "Russian")}). Keep texts as short as the original.
+If the user only asks a question or for an explanation (no change needed), answer it and return "data": null.
+Never answer unrelated requests: reply in one sentence that you only edit this content.
+Answer with ONE JSON object only:
+{{"reply": "one short sentence in the user's language about what you changed (or the answer)", "data": null or {{...full updated object...}}}}"""
+
+
+def parse_chat(text: str) -> tuple[str, dict | None, dict | None]:
+    """Chat javobi: (reply, data, action)."""
+    obj = parse_json(text)
+    reply = _s(obj.get("reply"), 2000)
+    data = obj.get("data") if isinstance(obj.get("data"), dict) else None
+    act = obj.get("action") if isinstance(obj.get("action"), dict) else None
+    action = None
+    if act and act.get("kind") in ACTION_KINDS and _s(act.get("topic"), 300):
+        action = {"kind": act["kind"], "topic": _s(act.get("topic"), 300)}
+    if not reply and data is None:
+        raise ValueError("empty reply")
+    return reply, data, action
+
+
 FORMATS = ("reels", "carousel", "stories", "post")
 PRIORITIES = ("high", "medium", "low")
 

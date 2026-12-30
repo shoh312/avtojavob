@@ -11,11 +11,11 @@ CURRENCY = "TJS"
 TRIAL_DAYS = 14
 # ai_replies — AI sotuvchining oylik javoblari (ish maydonidagi barcha akkauntlar uchun jami), products — har akkauntga
 PLANS = {
-    "trial": {"price": 0, "accounts": 1, "ai_replies": 1000, "products": 50, "content_daily": 10},
+    "trial": {"price": 0, "accounts": 1, "ai_replies": 1000, "products": 50, "content_daily": 10, "chat_daily": 20},
     # Pro — avtomatlashtirish; AI kontent (ssenariy, reja, audit, videoga baho) — Kreator va Business'da
-    "pro": {"price": 199, "accounts": 1, "ai_replies": 1000, "products": 50, "content_daily": 0},
-    "creator": {"price": 299, "accounts": 1, "ai_replies": 1000, "products": 50, "content_daily": 25},
-    "business": {"price": 499, "accounts": 3, "ai_replies": 3000, "products": 150, "content_daily": 25},
+    "pro": {"price": 199, "accounts": 1, "ai_replies": 1000, "products": 50, "content_daily": 0, "chat_daily": 0},
+    "creator": {"price": 299, "accounts": 1, "ai_replies": 1000, "products": 50, "content_daily": 25, "chat_daily": 50},
+    "business": {"price": 499, "accounts": 3, "ai_replies": 3000, "products": 150, "content_daily": 25, "chat_daily": 100},
 }
 ADMIN_PRODUCTS = 500
 ADMIN_ACCOUNTS = 10
@@ -56,6 +56,11 @@ def ai_limit(user: User) -> int | None:
 def content_limit(user: User) -> int | None:
     """AI kontent: kuniga nechta yaratish (ish maydonining barcha akkauntlari uchun jami); None — cheklovsiz."""
     return None if user.is_admin else _plan(user)["content_daily"]
+
+
+def chat_limit(user: User) -> int | None:
+    """AI kontent chati: kuniga nechta xabar (tahrir + erkin suhbat, ish maydoni bo'yicha jami); None — cheklovsiz."""
+    return None if user.is_admin else _plan(user).get("chat_daily", 0)
 
 
 def month_start() -> datetime:

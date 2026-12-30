@@ -39,8 +39,8 @@ from .engine import (broadcast_audience, log_event, process_payload, record_mess
 from .flows import (CHANNELS as FLOW_CHANNELS, IG_ONLY_TRIGGERS, TEMPLATE_CHANNEL, blank_graph, build_template,
                     generate_system, list_templates, normalize_generated, trigger_of, validate_graph)
 from .models import (LANGS, SEND_KINDS, ApiToken, Broadcast, CargoParcel, Contact, EventLog, Flow, IGAccount, Message, NodeStat, Note,
-                     AiUsage, ContentDraft, PlanGrant, Product, TeamTg, User, utcnow)
-from .plans import (PLANS, account_owner_active, TRIAL_DAYS, accounts_limit, content_limit, get_setting, is_active, plan_json, plans_public,
+                     AiUsage, ContentDraft, ContentMessage, PlanGrant, Product, TeamTg, User, utcnow)
+from .plans import (PLANS, account_owner_active, TRIAL_DAYS, accounts_limit, chat_limit, content_limit, get_setting, is_active, plan_json, plans_public,
                     products_limit,
                     usage_json,
                     set_setting)
@@ -2397,13 +2397,15 @@ def content_list(account_id: int, user: User = Depends(current_user), db: Sessio
     rows = db.scalars(select(ContentDraft).where(ContentDraft.account_id == acc.id)
                       .order_by(ContentDraft.id.desc()).limit(60)).all()
     return {"items": [_draft_json(d) for d in rows], "used_today": _content_used(db, acc),
-            "daily_limit": content_limit(acc.user), "ai_available": services.ai_available(db)}
+            "daily_limit": content_limit(acc.user), "ai_available": services.ai_available(db),
+            "chat_used": _chat_used(db, acc), "chat_limit": chat_limit(acc.user)}
 
 
 def _content_used(db: Session, acc: IGAccount) -> int:
     """So'nggi 24 soatda ish maydonining barcha akkauntlarida yaratilgan kontent."""
     return db.scalar(select(func.count(ContentDraft.id)).join(IGAccount, IGAccount.id == ContentDraft.account_id).where(
-        IGAccount.user_id == acc.user_id, ContentDraft.created_at >= utcnow() - timedelta(days=1))) or 0
+        IGAccount.user_id == acc.user_id, ContentDraft.kind != "chat",
+        ContentDraft.created_at >= utcnow() - timedelta(days=1))) or 0
 
 
 @app.post("/api/content/generate")
@@ -2613,9 +2615,140 @@ def content_update(draft_id: int, body: dict = Body(...), user: User = Depends(c
     return _draft_json(d)
 
 
+def _chat_used(db: Session, acc: IGAccount) -> int:
+    """So'nggi 24 soatda ish maydonida yuborilgan chat xabarlari (foydalanuvchi tomonidan)."""
+    return db.scalar(select(func.count(ContentMessage.id))
+                     .join(ContentDraft, ContentDraft.id == ContentMessage.draft_id)
+                     .join(IGAccount, IGAccount.id == ContentDraft.account_id)
+                     .where(IGAccount.user_id == acc.user_id, ContentMessage.role == "user",
+                            ContentMessage.created_at >= utcnow() - timedelta(days=1))) or 0
+
+
+def _msg_json(m: ContentMessage) -> dict:
+    try:
+        extra = json.loads(m.text) if m.role == "assistant" and m.text.startswith("{") else None
+    except ValueError:
+        extra = None
+    if isinstance(extra, dict):
+        return {"id": m.id, "role": m.role, "text": extra.get("reply", ""), "action": extra.get("action"),
+                "changed": bool(extra.get("changed")), "created_at": iso(m.created_at)}
+    return {"id": m.id, "role": m.role, "text": m.text, "action": None, "changed": False, "created_at": iso(m.created_at)}
+
+
+def _chat_guard(db: Session, acc: IGAccount, d: ContentDraft | None, text: str) -> str:
+    """Chat xarajatini cheklash: tarif, kunlik limit, xabar uzunligi, suhbat uzunligi va tezlik."""
+    text = str(text or "").strip()
+    if not text:
+        err("empty")
+    if len(text) > content.CHAT_MAX_CHARS:
+        err("too_long")
+    if not services.ai_available(db):
+        err("ai_unavailable")
+    limit = chat_limit(acc.user)
+    if limit == 0:
+        err("plan_locked", 403)
+    if limit is not None and _chat_used(db, acc) >= limit:
+        err("chat_limit", 429)
+    if d is not None:
+        users = db.scalars(select(ContentMessage).where(ContentMessage.draft_id == d.id, ContentMessage.role == "user")
+                           .order_by(ContentMessage.id.desc())).all()
+        if len(users) >= content.CHAT_THREAD_MAX:
+            err("thread_full", 429)
+        if users and (utcnow() - users[0].created_at).total_seconds() < content.CHAT_COOLDOWN:
+            err("too_fast", 429)
+    return text
+
+
+def _chat_history(db: Session, d: ContentDraft) -> list[dict]:
+    rows = db.scalars(select(ContentMessage).where(ContentMessage.draft_id == d.id)
+                      .order_by(ContentMessage.id.desc()).limit(content.CHAT_HISTORY)).all()
+    return [{"role": m.role, "content": _msg_json(m)["text"]} for m in reversed(rows)]
+
+
+def _chat_messages(db: Session, d: ContentDraft) -> list[dict]:
+    rows = db.scalars(select(ContentMessage).where(ContentMessage.draft_id == d.id).order_by(ContentMessage.id)).all()
+    return [_msg_json(m) for m in rows]
+
+
+@app.get("/api/content/{draft_id}/chat")
+def content_chat_get(draft_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
+    d = _owned_draft(db, user, draft_id)
+    return {"messages": _chat_messages(db, d)}
+
+
+@app.post("/api/content/chat")
+def content_chat(body: dict = Body(...), user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """Erkin suhbat (yangi yoki davom) yoki tayyor natijani chat orqali tahrirlash (draft_id — natija)."""
+    acc = owned_account(db, user, int(body.get("account_id") or 0))
+    did = int(body.get("draft_id") or 0)
+    d = _owned_draft(db, user, did) if did else None
+    if d is not None and d.account_id != acc.id:
+        err("not_found", 404)
+    text = _chat_guard(db, acc, d, body.get("text"))
+    lang = str(body.get("lang") or user.lang)
+    lang = lang if lang in LANGS else "ru"
+    if d is None:  # yangi erkin suhbat
+        d = ContentDraft(account_id=acc.id, kind="chat", topic=text[:200],
+                         params_json=json.dumps({"lang": lang}), data_json=json.dumps({"title": text[:80]}, ensure_ascii=False))
+        db.add(d)
+        db.flush()
+    history = _chat_history(db, d) + [{"role": "user", "content": text}]
+    try:
+        old = json.loads(d.data_json or "{}")
+        params = json.loads(d.params_json or "{}")
+    except ValueError:
+        old, params = {}, {}
+    if d.kind == "chat":
+        products = catalog.active_products(db, acc.id)
+        system = content.chat_prompt(lang, (acc.ai_prompt or "").strip()[:1500],
+                                     catalog.catalog_parts(products)[0][:2500], acc.username or "")
+        max_tokens = 1200
+    else:  # natijani tahrirlash: joriy JSON tizim xabarida
+        cur = {k: v for k, v in old.items() if k != "style"} if d.kind == "carousel" else old
+        system = content.refine_prompt(d.kind, params.get("lang") or lang) + "\n\nCurrent JSON:\n" + \
+            json.dumps(cur, ensure_ascii=False)[:14000]
+        max_tokens = 6000 if d.kind in ("plan", "carousel") else 4096
+    reply, data, action, error = "", None, None, ""
+    for attempt in range(2):
+        out, error = services.ai_converse(db, system, history, json_mode=True, max_tokens=max_tokens,
+                                          task="chat" if d.kind == "chat" else "creative", prefer_backup=bool(attempt))
+        if not out:
+            log.warning("content chat (%s) AI error: %s", d.kind, error)
+            break
+        try:
+            reply, data, action = content.parse_chat(out)
+            if data is not None and d.kind != "chat":
+                n = len(data.get("slides") or [])
+                n = 1 if n == 1 else max(3, min(10, n or int(params.get("slides") or 7)))
+                new = content.normalize(d.kind, data, n, template=params.get("template", ""))
+                if d.kind == "carousel":
+                    new["style"] = old.get("style") or new.get("style")  # rasm, logo, shablon saqlanadi
+                data = new
+            break
+        except (ValueError, TypeError) as e:
+            error = f"bad json: {e}"[:200]
+            reply, data, action = "", None, None
+            log.warning("content chat (%s) %s; answer starts: %r", d.kind, error, (out or "")[:300])
+    if not reply and data is None:
+        db.rollback()
+        return JSONResponse({"error": "ai_failed", "detail": error or ""}, status_code=400)
+    if d.kind != "chat":
+        action = None
+        if data is not None:
+            d.data_json = json.dumps(data, ensure_ascii=False)
+    db.add(ContentMessage(draft_id=d.id, role="user", text=text))
+    db.add(ContentMessage(draft_id=d.id, role="assistant",
+                          text=json.dumps({"reply": reply, "action": action, "changed": data is not None and d.kind != "chat"},
+                                          ensure_ascii=False)))
+    db.commit()
+    return {"draft": _draft_json(d), "messages": _chat_messages(db, d), "chat_used": _chat_used(db, acc),
+            "chat_limit": chat_limit(acc.user)}
+
+
 @app.delete("/api/content/{draft_id}")
 def content_delete(draft_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
     d = _owned_draft(db, user, draft_id)
+    db.execute(ContentMessage.__table__.delete().where(ContentMessage.draft_id == d.id))
     db.delete(d)
     db.commit()
     return {"ok": True}
