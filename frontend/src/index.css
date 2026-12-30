@@ -19,6 +19,13 @@
            outline-none transition focus:border-brand-400 focus:ring-4 focus:ring-brand-100;
   }
   .label { @apply mb-1.5 block text-[13px] font-medium text-ink-2; }
+  /* AI kontent: ixcham, neytral maydonlar */
+  .field { @apply w-full rounded-lg border border-line bg-white px-3 py-2 text-[14px] text-ink placeholder:text-ink-4
+           outline-none transition focus:border-ink/30 focus:ring-[3px] focus:ring-ink/[0.06]; }
+  .flabel { @apply mb-1.5 block text-[12.5px] font-medium text-ink-2; }
+  .seg { @apply inline-flex w-full rounded-lg border border-line bg-soft/60 p-0.5; }
+  .seg-btn { @apply flex-1 whitespace-nowrap rounded-md px-3 py-1.5 text-[12.5px] font-medium text-ink-3 transition hover:text-ink; }
+  .seg-on { @apply bg-white text-ink shadow-[0_1px_2px_rgba(16,24,40,.08)] ring-1 ring-black/[0.06]; }
   .hint { @apply mt-1.5 text-[12px] leading-snug text-ink-3; }
   .card { @apply rounded-2xl border border-line bg-white shadow-card; }
   .chip { @apply inline-flex items-center gap-1 rounded-full bg-soft px-2.5 py-1 text-[12px] font-medium text-ink-2; }

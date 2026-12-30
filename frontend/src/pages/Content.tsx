@@ -1,5 +1,5 @@
 import { createElement, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { CalendarDays, Check, History, MessageCircle, Send, ChevronLeft, ChevronRight, Clapperboard, Upload, Copy, Download, Film, GalleryHorizontalEnd, Lightbulb, Loader2, Lock, Palette, PenLine, Plus, ScanSearch, Sparkles, Trash2, Video, Wand2, X } from 'lucide-react'
+import { ArrowUp, CalendarDays, Check, History, MessageCircle, ChevronLeft, ChevronRight, Clapperboard, Upload, Copy, Download, Film, GalleryHorizontalEnd, Lightbulb, Loader2, Lock, Palette, PenLine, Plus, ScanSearch, Sparkles, Trash2, Video, Wand2, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { api, ApiError } from '../api'
 import { useAuth } from '../auth'
@@ -77,7 +77,7 @@ function Caption({ d }: { d: Data }) {
   const { t } = useI18n()
   if (!d.caption && !d.hashtags?.length) return null
   return (
-    <section className="card p-4">
+    <section className="rounded-xl border border-line bg-white p-4">
       <div className="mb-2 flex items-center justify-between">
         <div className="text-[13px] font-bold">{t('cnt.caption')}</div>
         <CopyBtn text={captionBlock(d)} label={t('cnt.copy')} />
@@ -97,15 +97,15 @@ function HooksView({ d, onScript }: { d: Data; onScript: (hook: string) => void 
     <div className="space-y-2.5">
       <div className="flex justify-end"><CopyBtn text={hooks.map((h, i) => `${i + 1}. ${h.text}`).join('\n')} label={t('cnt.copy_all')} /></div>
       {hooks.map((h, i) => (
-        <div key={i} className="card flex items-start gap-3 p-4">
-          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-brand-50 text-[12px] font-bold text-brand-700">{i + 1}</span>
+        <div key={i} className="rounded-xl border border-line bg-white flex items-start gap-3 p-4">
+          <span className="grid h-7 w-7 shrink-0 place-items-center rounded-md border border-line text-[12px] font-semibold tabular-nums text-ink-3">{i + 1}</span>
           <div className="min-w-0 flex-1">
             <div className="text-[15px] font-semibold leading-snug">{h.text}</div>
-            {(h.type || h.why) && <div className="mt-1 text-[12.5px] text-ink-3">{h.type && <span className="chip mr-1.5 bg-violet-50 py-0.5 text-[11px] text-violet-700">{h.type}</span>}{h.why}</div>}
+            {(h.type || h.why) && <div className="mt-1 text-[12.5px] text-ink-3">{h.type && <span className="chip mr-1.5 bg-soft py-0.5 text-[11px] text-ink-3">{h.type}</span>}{h.why}</div>}
           </div>
           <div className="flex shrink-0 flex-col items-end gap-1">
             <CopyBtn text={h.text} />
-            <button onClick={() => onScript(h.text)} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-semibold text-brand-600 hover:bg-brand-50">
+            <button onClick={() => onScript(h.text)} className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-medium text-ink-2 hover:bg-soft hover:text-ink">
               <Clapperboard className="h-3.5 w-3.5" />{t('cnt.to_script')}
             </button>
           </div>
@@ -136,7 +136,7 @@ function ReelsView({ d }: { d: Data }) {
   useEffect(() => setPick(0), [d])
   return (
     <div className="space-y-4">
-      <section className="card p-4">
+      <section className="rounded-xl border border-line bg-white p-4">
         <div className="mb-2 flex items-center justify-between">
           <div className="text-[13px] font-bold">{t('cnt.pick_hook')}</div>
           <CopyBtn text={reelsText(d, hooks[pick] || '', t)} label={t('cnt.copy_all')} />
@@ -152,7 +152,7 @@ function ReelsView({ d }: { d: Data }) {
         </div>
       </section>
 
-      <section className="card overflow-hidden">
+      <section className="rounded-xl border border-line bg-white overflow-hidden">
         <div className="flex items-center justify-between border-b border-line px-4 py-3">
           <div className="text-[13px] font-bold">{t('cnt.scenes')}</div>
           {d.duration && <span className="chip">{d.duration}</span>}
@@ -160,7 +160,7 @@ function ReelsView({ d }: { d: Data }) {
         <ol className="divide-y divide-line">
           {(d.scenes || []).map((s, i) => (
             <li key={i} className="grid gap-2 px-4 py-3 sm:grid-cols-[72px_1fr]">
-              <div className="text-[12px] font-bold tabular-nums text-brand-600">{s.time || `#${i + 1}`}</div>
+              <div className="text-[12px] font-semibold tabular-nums text-ink-3">{s.time || `#${i + 1}`}</div>
               <div className="space-y-1.5 text-[13.5px] leading-snug">
                 {i === 0 && hooks[pick] && <div className="rounded-lg bg-amber-50 px-2.5 py-1.5 font-semibold text-amber-900">🎣 {hooks[pick]}</div>}
                 <div><span className="mr-1.5 text-[11px] font-bold uppercase tracking-wide text-ink-4">{t('cnt.visual')}</span>{s.visual}</div>
@@ -170,11 +170,11 @@ function ReelsView({ d }: { d: Data }) {
             </li>
           ))}
         </ol>
-        {d.cta && <div className="border-t border-line bg-brand-50/60 px-4 py-3 text-[13.5px]"><b className="mr-1.5 text-brand-700">CTA</b>{d.cta}</div>}
+        {d.cta && <div className="border-t border-line bg-soft/50 px-4 py-3 text-[13.5px]"><b className="mr-1.5 text-ink">CTA</b>{d.cta}</div>}
       </section>
 
       {!!d.tips?.length && (
-        <section className="card p-4">
+        <section className="rounded-xl border border-line bg-white p-4">
           <div className="mb-1.5 text-[13px] font-bold">{t('cnt.tips')}</div>
           <ul className="list-disc space-y-1 pl-5 text-[13px] text-ink-2">{d.tips.map((x, i) => <li key={i}>{x}</li>)}</ul>
         </section>
@@ -207,7 +207,7 @@ function PlanView({ d, onScript }: { d: Data; onScript: (topic: string) => void 
   return (
     <div className="space-y-3">
       {d.strategy && (
-        <section className="card p-4">
+        <section className="rounded-xl border border-line bg-white p-4">
           <div className="mb-1.5 flex items-center justify-between">
             <div className="text-[13px] font-bold">{t('cnt.strategy')}</div>
             <CopyBtn text={planText(d, t)} label={t('cnt.copy_all')} />
@@ -217,7 +217,7 @@ function PlanView({ d, onScript }: { d: Data; onScript: (topic: string) => void 
       )}
       <ol className="space-y-2">
         {(d.days || []).map(x => (
-          <li key={x.day} className="card flex items-start gap-3 p-3.5">
+          <li key={x.day} className="rounded-xl border border-line bg-white flex items-start gap-3 p-3.5">
             <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-ink text-[13px] font-bold text-white">{x.day}</span>
             <div className="min-w-0 flex-1">
               <div className="mb-1 flex flex-wrap items-center gap-1.5 text-[11.5px] font-semibold">
@@ -229,7 +229,7 @@ function PlanView({ d, onScript }: { d: Data; onScript: (topic: string) => void 
               {x.cta && <div className="mt-0.5 text-[12.5px] text-ink-3">→ {x.cta}</div>}
             </div>
             {x.format === 'reels' && (
-              <button onClick={() => onScript(`${x.topic}. ${x.hook}`)} className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-semibold text-brand-600 hover:bg-brand-50">
+              <button onClick={() => onScript(`${x.topic}. ${x.hook}`)} className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-medium text-ink-2 hover:bg-soft hover:text-ink">
                 <Clapperboard className="h-3.5 w-3.5" />{t('cnt.to_script')}
               </button>
             )}
@@ -260,7 +260,7 @@ function ScoreRing({ score, max = 100 }: { score?: number | null; max?: number }
 function Bullets({ title, items, tone = '' }: { title: string; items?: string[]; tone?: 'pos' | '' }) {
   if (!items?.length) return null
   return (
-    <section className="card p-4">
+    <section className="rounded-xl border border-line bg-white p-4">
       <div className="mb-2 text-[13px] font-bold">{title}</div>
       <ul className="space-y-1.5 text-[13.5px] leading-snug text-ink-2">
         {items.map((x, i) => (
@@ -282,17 +282,17 @@ function AuditView({ d }: { d: Data }) {
   const tiles: [TKey, string | number | null | undefined][] = st ? [['cnt.st.likes', st.avg_likes], ['cnt.st.comments', st.avg_comments], ['cnt.st.er', st.engagement], ['cnt.st.ppw', st.posts_per_week]] : []
   return (
     <div className="space-y-3">
-      <section className="card flex items-center gap-4 p-4">
+      <section className="rounded-xl border border-line bg-white flex items-center gap-4 p-4">
         <ScoreRing score={d.score} />
         <p className="text-[13.5px] leading-relaxed text-ink-2">{d.summary}</p>
       </section>
       {!!tiles.length && (
         <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-          {tiles.map(([k, v]) => <div key={k} className="card p-3"><div className="text-[11.5px] text-ink-3">{t(k)}</div><div className="text-[20px] font-bold tabular-nums">{v === null || v === undefined || v === '' ? '–' : v}</div></div>)}
+          {tiles.map(([k, v]) => <div key={k} className="rounded-xl border border-line bg-white p-3"><div className="text-[11.5px] text-ink-3">{t(k)}</div><div className="text-[20px] font-bold tabular-nums">{v === null || v === undefined || v === '' ? '–' : v}</div></div>)}
         </div>
       )}
       {!!d.issues?.length && (
-        <section className="card p-4">
+        <section className="rounded-xl border border-line bg-white p-4">
           <div className="mb-2 text-[13px] font-bold">{t('cnt.issues')}</div>
           <ul className="space-y-2.5">
             {d.issues.map((x, i) => (
@@ -309,7 +309,7 @@ function AuditView({ d }: { d: Data }) {
       )}
       <Bullets title={t('cnt.strengths')} items={d.strengths} tone="pos" />
       {!!d.bio?.length && (
-        <section className="card p-4">
+        <section className="rounded-xl border border-line bg-white p-4">
           <div className="mb-2 text-[13px] font-bold">{t('cnt.bio')}</div>
           <div className="space-y-2">{d.bio.map((b, i) => <div key={i} className="flex items-start gap-2 rounded-xl bg-soft/70 p-3"><p className="min-w-0 flex-1 whitespace-pre-wrap text-[13.5px]">{b}</p><CopyBtn text={b} /></div>)}</div>
         </section>
@@ -324,12 +324,12 @@ function ReviewView({ d }: { d: Data }) {
   const { t } = useI18n()
   return (
     <div className="space-y-3">
-      <section className="card flex items-center gap-4 p-4">
+      <section className="rounded-xl border border-line bg-white flex items-center gap-4 p-4">
         <ScoreRing score={d.score} />
         <p className="text-[13.5px] leading-relaxed text-ink-2">{d.summary}</p>
       </section>
       {!!d.parts?.length && (
-        <section className="card space-y-3 p-4">
+        <section className="rounded-xl border border-line bg-white space-y-3 p-4">
           {d.parts.map((x, i) => {
             const v = Math.max(0, Math.min(10, x.score ?? 0))
             return (
@@ -344,7 +344,7 @@ function ReviewView({ d }: { d: Data }) {
       )}
       <Bullets title={t('cnt.improve')} items={d.improvements} />
       {!!d.hooks?.length && (
-        <section className="card p-4">
+        <section className="rounded-xl border border-line bg-white p-4">
           <div className="mb-2 text-[13px] font-bold">{t('cnt.better_hooks')}</div>
           <div className="space-y-1.5">{d.hooks.map((h, i) => <div key={i} className="flex items-start gap-2 rounded-xl border border-line px-3 py-2"><span className="min-w-0 flex-1 text-[14px] font-semibold">{hookText(h)}</span><CopyBtn text={hookText(h)} /></div>)}</div>
         </section>
@@ -406,7 +406,7 @@ function IconPick({ value, onChange }: { value: string; onChange: (v: string) =>
   return (
     <div ref={ref} className="relative shrink-0">
       <button type="button" onClick={() => setOpen(o => !o)}
-        className={`grid h-9 w-9 place-items-center rounded-lg border ${value ? 'border-brand-200 bg-brand-50 text-brand-700' : 'border-line text-ink-4 hover:bg-soft'}`}>
+        className={`grid h-9 w-9 place-items-center rounded-lg border ${value ? 'border-ink/30 bg-soft text-ink' : 'border-line text-ink-4 hover:bg-soft'}`}>
         <IconSvg name={value || 'sparkles'} />
       </button>
       {open && (
@@ -525,7 +525,7 @@ function SlideEditor({ s, lay, mainPhoto, onChange }: { s: Slide; lay: string; m
           {lay === 'list' && (
             <div className="mb-1.5 flex gap-1.5">
               {([['', '01'], ['pos', '✓'], ['neg', '✕']] as const).map(([v, l]) => (
-                <button key={v} onClick={() => onChange({ tone: v })} className={`flex-1 rounded-lg border py-1 text-[12.5px] font-bold ${(s.tone || '') === v ? 'border-brand-300 bg-brand-50 text-brand-700' : 'border-line hover:bg-soft'}`}>{l}</button>
+                <button key={v} onClick={() => onChange({ tone: v })} className={`flex-1 rounded-lg border py-1 text-[12.5px] font-bold ${(s.tone || '') === v ? 'border-ink bg-ink text-white' : 'border-line hover:bg-soft'}`}>{l}</button>
               ))}
             </div>
           )}
@@ -558,7 +558,7 @@ function SlideEditor({ s, lay, mainPhoto, onChange }: { s: Slide; lay: string; m
             ))}
             {badges.length < (lay === 'features' ? 6 : 4) && (
               <button onClick={() => onChange({ badges: [...badges, { icon: 'check', text: '' }] })}
-                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12.5px] font-semibold text-brand-600 hover:bg-brand-50"><Plus className="h-3.5 w-3.5" />{t('cnt.add')}</button>
+                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[12.5px] font-medium text-ink-2 hover:bg-soft hover:text-ink"><Plus className="h-3.5 w-3.5" />{t('cnt.add')}</button>
             )}
           </div>
         </Field>
@@ -580,10 +580,10 @@ function TplThumb({ id, lang, on, onClick, label }: { id: string; lang: string; 
   const [src, setSrc] = useState('')
   useEffect(() => { let live = true; templateThumb(id, lang).then(u => { if (live) setSrc(u) }); return () => { live = false } }, [id, lang])
   return (
-    <button type="button" onClick={onClick} className={`group relative overflow-hidden rounded-xl ring-2 transition ${on ? 'ring-brand-500' : 'ring-transparent hover:ring-brand-200'}`}>
+    <button type="button" onClick={onClick} className={`group relative overflow-hidden rounded-lg ring-offset-2 transition ${on ? 'ring-2 ring-ink' : 'ring-1 ring-black/5 hover:ring-black/20'}`}>
       {src ? <img src={src} alt="" className="aspect-[4/5] w-full object-cover transition group-hover:scale-[1.02]" /> : <div className="aspect-[4/5] w-full animate-pulse bg-soft" />}
       <span className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/70 to-transparent px-2 pb-1.5 pt-5 text-left text-[11px] font-semibold text-white">{label}</span>
-      {on && <span className="absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-full bg-brand-600 text-white"><Check className="h-3.5 w-3.5" /></span>}
+      {on && <span className="absolute right-1.5 top-1.5 grid h-6 w-6 place-items-center rounded-md bg-ink text-white"><Check className="h-3.5 w-3.5" /></span>}
     </button>
   )
 }
@@ -593,19 +593,19 @@ function TemplateGallery({ value, onChange }: { value: string; onChange: (id: st
   const { t, lang } = useI18n()
   const [cat, setCat] = useState<string>('')
   const list = TEMPLATES.filter(id => !cat || DESIGN_CAT[parseTemplate(id)!.design] === cat)
-  const chip = (on: boolean) => `shrink-0 rounded-full px-3 py-1 text-[12.5px] font-semibold ${on ? 'bg-ink text-white' : 'bg-soft text-ink-2 hover:bg-[#e9e9ee]'}`
+  const chip = (on: boolean) => `shrink-0 rounded-md border px-2.5 py-1 text-[12.5px] font-medium transition ${on ? 'border-ink bg-ink text-white' : 'border-line text-ink-3 hover:border-ink/20 hover:text-ink'}`
   return (
     <div>
-      <div className="mb-2 text-[13px] font-bold">{t('cnt.tpl_title')}</div>
+      <div className="mb-2.5 text-[13.5px] font-semibold tracking-tight text-ink">{t('cnt.tpl_title')}</div>
       <div className="scrollbar-thin mb-2.5 flex gap-1.5 overflow-x-auto pb-1">
         <button type="button" onClick={() => setCat('')} className={chip(!cat)}>{t('cnt.tpl_all')}</button>
         {CATEGORIES.map(c => <button type="button" key={c} onClick={() => setCat(c)} className={chip(cat === c)}>{t(`cnt.cat.${c}` as TKey)}</button>)}
       </div>
       <div className="scrollbar-thin grid max-h-[520px] grid-cols-3 gap-2 overflow-y-auto p-0.5 sm:grid-cols-4 lg:grid-cols-5">
         <button type="button" onClick={() => onChange('')}
-          className={`flex aspect-[4/5] flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed p-2 text-center transition ${!value ? 'border-brand-400 bg-brand-50' : 'border-line hover:bg-soft'}`}>
-          <Sparkles className="h-6 w-6 text-brand-600" />
-          <span className="text-[12.5px] font-bold">{t('cnt.tpl_ai')}</span>
+          className={`flex aspect-[4/5] flex-col items-center justify-center gap-2 rounded-lg border border-dashed p-2 text-center transition ${!value ? 'border-ink bg-soft/60 ring-1 ring-ink' : 'border-ink/20 hover:bg-soft/50'}`}>
+          <Sparkles className="h-5 w-5 text-ink-2" />
+          <span className="text-[12.5px] font-semibold text-ink">{t('cnt.tpl_ai')}</span>
           <span className="text-[11px] leading-snug text-ink-3">{t('cnt.tpl_ai_d')}</span>
         </button>
         {list.map(id => <TplThumb key={id} id={id} lang={lang} on={value === id} onClick={() => onChange(id)} label={t(`cnt.dz.${parseTemplate(id)!.design}` as TKey)} />)}
@@ -651,7 +651,7 @@ function PremiumEditor({ s, lay, onChange }: { s: Slide; lay: string; onChange: 
           {lay === 'list' && (
             <div className="mb-1.5 flex gap-1.5">
               {([['', '01'], ['pos', '✓'], ['neg', '✕']] as const).map(([v, l]) => (
-                <button key={v} onClick={() => onChange({ tone: v })} className={`flex-1 rounded-lg border py-1 text-[12.5px] font-bold ${(s.tone || '') === v ? 'border-brand-300 bg-brand-50 text-brand-700' : 'border-line hover:bg-soft'}`}>{l}</button>
+                <button key={v} onClick={() => onChange({ tone: v })} className={`flex-1 rounded-lg border py-1 text-[12.5px] font-bold ${(s.tone || '') === v ? 'border-ink bg-ink text-white' : 'border-line hover:bg-soft'}`}>{l}</button>
               ))}
             </div>
           )}
@@ -702,7 +702,7 @@ function CarouselView({ draft, photo, onSaved }: { draft: Draft; photo: string; 
   const lay = ptpl ? pLayout(cur, sel, slides.length) : layoutOf(cur, sel, slides.length)
   const handle = account?.username || ''
   const mainPhoto = style.photo || photo
-  const chip = (on: boolean) => `rounded-lg border px-2.5 py-1 text-[12px] font-semibold transition ${on ? 'border-brand-300 bg-brand-50 text-brand-700' : 'border-line hover:bg-soft'}`
+  const chip = (on: boolean) => `rounded-lg border px-2.5 py-1 text-[12px] font-semibold transition ${on ? 'border-ink bg-ink text-white' : 'border-line hover:bg-soft'}`
   const go = (d: number) => setSel(x => Math.min(slides.length - 1, Math.max(0, x + d)))
   return (
     <div className="space-y-4">
@@ -728,7 +728,7 @@ function CarouselView({ draft, photo, onSaved }: { draft: Draft; photo: string; 
         </div>
 
         {/* tahrirlash */}
-        <div className="card flex min-w-0 flex-col self-start">
+        <div className="rounded-xl border border-line bg-white flex min-w-0 flex-col self-start">
           <div className="flex gap-1 border-b border-line p-1.5">
             {(['slide', 'design'] as const).map(k => (
               <button key={k} onClick={() => setTab(k)} className={`flex flex-1 items-center justify-center gap-1.5 rounded-lg py-2 text-[13px] font-semibold ${tab === k ? 'bg-ink text-white' : 'text-ink-3 hover:bg-soft'}`}>
@@ -743,7 +743,7 @@ function CarouselView({ draft, photo, onSaved }: { draft: Draft; photo: string; 
                 <Field label={t('cnt.layout')}>
                   <div className="grid grid-cols-3 gap-1">
                     {P_LAYOUTS.filter(l => sel === 0 ? l === 'cover' : l !== 'cover').map(l => (
-                      <button key={l} onClick={() => edit(sel, { layout: l })} className={`truncate rounded-lg border px-1.5 py-1.5 text-[12px] font-semibold ${lay === l ? 'border-brand-300 bg-brand-50 text-brand-700' : 'border-line text-ink-2 hover:bg-soft'}`}>{t(`cnt.l.${l}` as TKey)}</button>
+                      <button key={l} onClick={() => edit(sel, { layout: l })} className={`truncate rounded-lg border px-1.5 py-1.5 text-[12px] font-semibold ${lay === l ? 'border-ink bg-ink text-white' : 'border-line text-ink-2 hover:bg-soft'}`}>{t(`cnt.l.${l}` as TKey)}</button>
                     ))}
                   </div>
                 </Field>
@@ -752,7 +752,7 @@ function CarouselView({ draft, photo, onSaved }: { draft: Draft; photo: string; 
                 <Field label={t('cnt.layout')}>
                   <div className="grid grid-cols-3 gap-1">
                     {EDIT_LAYOUTS.map(l => (
-                      <button key={l} onClick={() => edit(sel, { layout: l })} className={`truncate rounded-lg border px-1.5 py-1.5 text-[12px] font-semibold ${lay === l ? 'border-brand-300 bg-brand-50 text-brand-700' : 'border-line text-ink-2 hover:bg-soft'}`}>{t(`cnt.l.${l}` as TKey)}</button>
+                      <button key={l} onClick={() => edit(sel, { layout: l })} className={`truncate rounded-lg border px-1.5 py-1.5 text-[12px] font-semibold ${lay === l ? 'border-ink bg-ink text-white' : 'border-line text-ink-2 hover:bg-soft'}`}>{t(`cnt.l.${l}` as TKey)}</button>
                     ))}
                   </div>
                 </Field>
@@ -775,7 +775,7 @@ function CarouselView({ draft, photo, onSaved }: { draft: Draft; photo: string; 
               </Field>
               <Field label={t('cnt.layout')}>
                 <div className="grid grid-cols-2 gap-1">
-                  {DESIGNS.map(d => <button key={d} onClick={() => setStyle(s => ({ ...s, template: `${d}-${ptpl.theme}` }))} className={`truncate rounded-lg border px-1.5 py-1.5 text-[12px] font-semibold ${ptpl.design === d ? 'border-brand-300 bg-brand-50 text-brand-700' : 'border-line text-ink-2 hover:bg-soft'}`}>{t(`cnt.dz.${d}` as TKey)}</button>)}
+                  {DESIGNS.map(d => <button key={d} onClick={() => setStyle(s => ({ ...s, template: `${d}-${ptpl.theme}` }))} className={`truncate rounded-lg border px-1.5 py-1.5 text-[12px] font-semibold ${ptpl.design === d ? 'border-ink bg-ink text-white' : 'border-line text-ink-2 hover:bg-soft'}`}>{t(`cnt.dz.${d}` as TKey)}</button>)}
                 </div>
               </Field>
             </> : <>
@@ -832,12 +832,14 @@ function ChatBox({ draft, mode, chatUsed, chatLimit, onDraft, onAction }: {
   const [text, setText] = useState('')
   const [sending, setSending] = useState(false)
   const endRef = useRef<HTMLDivElement>(null)
+  const taRef = useRef<HTMLTextAreaElement>(null)
   const did = draft?.id
   useEffect(() => {
     if (!did) { setMsgs([]); return }
     api.get<{ messages: ChatMsg[] }>(`/api/content/${did}/chat`).then(r => setMsgs(r.messages)).catch(() => setMsgs([]))
   }, [did])
   useEffect(() => { if (msgs.length) endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' }) }, [msgs.length, sending])
+  useEffect(() => { const el = taRef.current; if (el) { el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 160)}px` } }, [text])
 
   const send = async (raw?: string) => {
     const v = (raw ?? text).trim()
@@ -858,56 +860,93 @@ function ChatBox({ draft, mode, chatUsed, chatLimit, onDraft, onAction }: {
         : `${t('cnt.failed')}`, 'error')
     } finally { setSending(false) }
   }
-  const quick: TKey[] = mode === 'refine' ? ['cnt.q.shorter', 'cnt.q.stronger', 'cnt.q.other', 'cnt.q.simpler'] : ['cnt.q.f1', 'cnt.q.f2', 'cnt.q.f3', 'cnt.q.f4']
-  const left = chatLimit == null ? null : Math.max(0, chatLimit - chatUsed)
   const free = mode === 'free'
+  const quick: TKey[] = free ? ['cnt.q.f1', 'cnt.q.f2', 'cnt.q.f3', 'cnt.q.f4'] : ['cnt.q.shorter', 'cnt.q.stronger', 'cnt.q.other', 'cnt.q.simpler']
+  const left = chatLimit == null ? null : Math.max(0, chatLimit - chatUsed)
   return (
-    <div className={`card overflow-hidden ${free ? 'flex min-h-[560px] flex-col' : ''}`}>
-      <div className="flex items-center gap-2.5 border-b border-line px-4 py-3">
-        <span className="grid h-8 w-8 place-items-center rounded-lg bg-gradient-to-br from-brand-500 to-fuchsia-600 text-white"><MessageCircle className="h-4 w-4" /></span>
+    <div className={`overflow-hidden rounded-xl border border-line bg-white ${free ? 'flex min-h-[600px] flex-col' : ''}`}>
+      <div className="flex items-center gap-3 border-b border-line px-4 py-3">
         <div className="min-w-0 flex-1">
-          <div className="text-[14px] font-bold">{free ? t('cnt.k.chat') : t('cnt.refine')}</div>
+          <div className="text-[13.5px] font-semibold text-ink">{free ? t('cnt.k.chat') : t('cnt.refine')}</div>
           <div className="truncate text-[12px] text-ink-3">{free ? t('cnt.chat_hint') : t('cnt.refine_hint')}</div>
         </div>
-        {left != null && <span className={`rounded-full px-2.5 py-1 text-[11.5px] font-semibold ${left <= 5 ? 'bg-amber-50 text-amber-700' : 'bg-soft text-ink-3'}`}>{t('cnt.chat_left', { n: left })}</span>}
-      </div>
-      <div className={`scrollbar-thin space-y-3 overflow-y-auto px-4 py-4 ${free ? 'flex-1' : 'max-h-[420px]'}`}>
-        {!msgs.length && free && (
-          <div className="py-8 text-center">
-            <div className="mx-auto mb-3 grid h-14 w-14 place-items-center rounded-2xl bg-gradient-to-br from-brand-500 to-fuchsia-600 text-white shadow-lg"><Sparkles className="h-6 w-6" /></div>
-            <div className="text-[16px] font-extrabold">{t('cnt.chat_hello')}</div>
-            <div className="mx-auto mt-1 max-w-sm text-[13px] text-ink-3">{t('cnt.chat_hello_d')}</div>
+        {left != null && chatLimit ? (
+          <div className="flex items-center gap-2 text-[11.5px] tabular-nums text-ink-3">
+            <span className="hidden sm:inline">{t('cnt.chat_left', { n: left })}</span>
+            <span className="h-1 w-16 overflow-hidden rounded-full bg-soft"><span className={`block h-full rounded-full ${left <= 5 ? 'bg-amber-500' : 'bg-ink'}`} style={{ width: `${Math.min(100, chatUsed / chatLimit * 100)}%` }} /></span>
           </div>
-        )}
-        {msgs.map(m => (
-          <div key={m.id} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-            <div className={`max-w-[85%] whitespace-pre-wrap rounded-2xl px-3.5 py-2.5 text-[13.5px] leading-relaxed ${m.role === 'user' ? 'rounded-br-md bg-ink text-white' : 'rounded-bl-md bg-soft text-ink'}`}>
-              {m.text}
-              {m.changed && <div className="mt-1.5 flex items-center gap-1 text-[11.5px] font-semibold text-emerald-600"><Check className="h-3.5 w-3.5" />{t('cnt.chat_updated')}</div>}
-              {m.action && onAction && (
-                <button onClick={() => onAction(m.action!)} className="mt-2 flex items-center gap-1.5 rounded-xl bg-white px-3 py-1.5 text-[12.5px] font-bold text-brand-700 shadow-sm hover:bg-brand-50">
-                  <Wand2 className="h-3.5 w-3.5" />{t('cnt.chat_open', { tool: t(`cnt.k.${m.action.kind}` as TKey) })}
+        ) : null}
+      </div>
+
+      <div className={`scrollbar-thin overflow-y-auto px-4 sm:px-5 ${free ? 'flex-1 py-5' : msgs.length ? 'max-h-[440px] py-4' : 'py-0'}`}>
+        {!msgs.length && free && (
+          <div className="mx-auto max-w-xl py-6">
+            <div className="text-[20px] font-semibold tracking-tight text-ink">{t('cnt.chat_hello')}</div>
+            <div className="mt-1 text-[13.5px] leading-relaxed text-ink-3">{t('cnt.chat_hello_d')}</div>
+            <div className="mt-5 grid gap-2 sm:grid-cols-2">
+              {quick.map(k => (
+                <button key={k} disabled={sending} onClick={() => send(t(k))}
+                  className="group flex items-center justify-between gap-2 rounded-lg border border-line px-3.5 py-3 text-left text-[13px] text-ink-2 transition hover:border-ink/20 hover:bg-soft/50">
+                  <span>{t(k)}</span><ChevronRight className="h-4 w-4 shrink-0 text-ink-4 transition group-hover:translate-x-0.5 group-hover:text-ink" />
                 </button>
-              )}
+              ))}
             </div>
           </div>
-        ))}
-        {sending && <div className="flex justify-start"><div className="flex gap-1 rounded-2xl rounded-bl-md bg-soft px-4 py-3">{[0, 1, 2].map(i => <span key={i} className="h-1.5 w-1.5 animate-bounce rounded-full bg-ink-4" style={{ animationDelay: `${i * 120}ms` }} />)}</div></div>}
+        )}
+        <div className="space-y-5">
+          {msgs.map(m => m.role === 'user' ? (
+            <div key={m.id} className="flex justify-end">
+              <div className="max-w-[80%] whitespace-pre-wrap rounded-xl bg-soft px-3.5 py-2 text-[13.5px] leading-relaxed text-ink">{m.text}</div>
+            </div>
+          ) : (
+            <div key={m.id} className="flex gap-3">
+              <span className="mt-0.5 grid h-6 w-6 shrink-0 place-items-center rounded-md bg-ink text-white"><Sparkles className="h-3.5 w-3.5" /></span>
+              <div className="min-w-0 flex-1">
+                <div className="whitespace-pre-wrap text-[13.5px] leading-[1.7] text-ink-2">{m.text}</div>
+                {(m.changed || (m.action && onAction)) && (
+                  <div className="mt-2 flex flex-wrap items-center gap-2">
+                    {m.changed && <span className="inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11.5px] font-medium text-emerald-700"><Check className="h-3 w-3" />{t('cnt.chat_updated')}</span>}
+                    {m.action && onAction && (
+                      <button onClick={() => onAction(m.action!)} className="inline-flex items-center gap-1.5 rounded-lg border border-line px-2.5 py-1 text-[12.5px] font-medium text-ink hover:bg-soft">
+                        {t('cnt.chat_open', { tool: t(`cnt.k.${m.action.kind}` as TKey) })}<ChevronRight className="h-3.5 w-3.5" />
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          ))}
+          {sending && (
+            <div className="flex items-center gap-3">
+              <span className="grid h-6 w-6 place-items-center rounded-md bg-ink text-white"><Sparkles className="h-3.5 w-3.5" /></span>
+              <span className="flex items-center gap-2 text-[12.5px] text-ink-3"><Loader2 className="h-3.5 w-3.5 animate-spin" />{t('cnt.chat_typing')}</span>
+            </div>
+          )}
+        </div>
         <div ref={endRef} />
       </div>
-      <div className="border-t border-line p-3">
-        <div className="scrollbar-thin mb-2 flex gap-1.5 overflow-x-auto">
-          {quick.map(k => <button key={k} disabled={sending} onClick={() => send(t(k))} className="shrink-0 rounded-full border border-line bg-white px-3 py-1 text-[12px] font-semibold text-ink-2 hover:bg-soft disabled:opacity-50">{t(k)}</button>)}
-        </div>
-        <div className="flex items-end gap-2">
-          <textarea rows={1} maxLength={1000} value={text} onChange={e => setText(e.target.value)} disabled={left === 0}
+
+      <div className="p-3">
+        <div className="rounded-xl border border-line bg-white transition focus-within:border-ink/30 focus-within:ring-[3px] focus-within:ring-ink/[0.06]">
+          <textarea ref={taRef} rows={1} maxLength={1000} value={text} onChange={e => setText(e.target.value)} disabled={left === 0}
             onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }}
             placeholder={left === 0 ? t('cnt.chat_limit') : free ? t('cnt.chat_ph') : t('cnt.refine_ph')}
-            className="input max-h-32 min-h-[42px] flex-1 resize-none text-[14px]" />
-          <button onClick={() => send()} disabled={sending || !text.trim() || left === 0} className="grid h-[42px] w-[42px] shrink-0 place-items-center rounded-xl bg-brand-600 text-white shadow-sm hover:bg-brand-700 disabled:opacity-40">
-            {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-          </button>
+            className="block max-h-40 w-full resize-none bg-transparent px-3.5 pb-1 pt-3 text-[14px] text-ink outline-none placeholder:text-ink-4" />
+          <div className="flex items-center gap-1.5 px-2 pb-2 pt-1">
+            <div className="scrollbar-thin flex min-w-0 flex-1 gap-1 overflow-x-auto">
+              {(!free || msgs.length > 0) && quick.map(k => (
+                <button key={k} disabled={sending || left === 0} onClick={() => send(t(k))}
+                  className="shrink-0 rounded-md px-2 py-1 text-[12px] font-medium text-ink-3 transition hover:bg-soft hover:text-ink disabled:opacity-40">{t(k)}</button>
+              ))}
+            </div>
+            {text.length > 800 && <span className="text-[11px] tabular-nums text-ink-4">{text.length}/1000</span>}
+            <button onClick={() => send()} disabled={sending || !text.trim() || left === 0} title={t('cnt.chat_send')}
+              className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-ink text-white transition hover:bg-ink/85 disabled:bg-soft disabled:text-ink-4">
+              {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowUp className="h-4 w-4" />}
+            </button>
+          </div>
         </div>
+        <div className="mt-1.5 hidden px-1 text-[11px] text-ink-4 sm:block">{t('cnt.chat_keys')}</div>
       </div>
     </div>
   )
@@ -1025,26 +1064,23 @@ export default function Content() {
       {/* sarlavha: hisoblagich va tarix */}
       <div className="mb-5 flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1">
-          <h1 className="flex items-center gap-2 whitespace-nowrap text-[22px] font-extrabold tracking-tight sm:text-[26px]">
-            <span className="grid h-9 w-9 place-items-center rounded-xl bg-gradient-to-br from-brand-500 to-fuchsia-600 text-white shadow-sm"><Sparkles className="h-[18px] w-[18px]" /></span>
-            {t('cnt.title')}
-          </h1>
+          <h1 className="whitespace-nowrap text-[22px] font-semibold tracking-tight text-ink sm:text-[24px]">{t('cnt.title')}</h1>
           <p className="mt-1 hidden text-[13.5px] text-ink-3 sm:block">{t('cnt.sub')}</p>
         </div>
         {list && list.daily_limit !== 0 && (
-          <div className="hidden items-center gap-2.5 rounded-2xl border border-line bg-white px-3.5 py-2 sm:flex">
+          <div className="hidden items-center gap-2.5 rounded-lg border border-line bg-white px-3 py-2 sm:flex">
             <div className="text-[12px] font-semibold text-ink-3">{t('cnt.used', { n: list.used_today, max: list.daily_limit ?? '∞' })}</div>
-            {list.daily_limit ? <div className="h-1.5 w-20 overflow-hidden rounded-full bg-soft"><div className="h-full rounded-full bg-gradient-to-r from-brand-500 to-fuchsia-500" style={{ width: `${Math.min(100, list.used_today / list.daily_limit * 100)}%` }} /></div> : null}
+            {list.daily_limit ? <div className="h-1.5 w-20 overflow-hidden rounded-full bg-soft"><div className="h-full rounded-full bg-ink" style={{ width: `${Math.min(100, list.used_today / list.daily_limit * 100)}%` }} /></div> : null}
           </div>
         )}
-        <button onClick={() => setHistOpen(true)} className="relative inline-flex items-center gap-2 rounded-2xl border border-line bg-white px-3.5 py-2 text-[13px] font-semibold hover:bg-soft">
+        <button onClick={() => setHistOpen(true)} className="relative inline-flex items-center gap-2 rounded-lg border border-line bg-white px-3 py-2 text-[13px] font-medium hover:bg-soft">
           <History className="h-4 w-4" />{t('cnt.history')}
-          {!!list?.items.length && <span className="grid h-5 min-w-5 place-items-center rounded-full bg-ink px-1.5 text-[11px] font-bold text-white">{list.items.length}</span>}
+          {!!list?.items.length && <span className="rounded bg-soft px-1.5 text-[11.5px] font-medium tabular-nums text-ink-3">{list.items.length}</span>}
         </button>
       </div>
-      {list && !list.ai_available && <div className="mb-4 rounded-2xl bg-amber-50 px-4 py-3 text-[13px] text-amber-800">{t('int.ai.unavailable')}</div>}
+      {list && !list.ai_available && <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-800">{t('int.ai.unavailable')}</div>}
       {locked && (
-        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl bg-ink px-4 py-3 text-[13.5px] text-white">
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg bg-ink px-4 py-3 text-[13.5px] text-white">
           <Lock className="h-4 w-4 shrink-0 text-brand-400" /><span className="min-w-0 flex-1">{t('cnt.locked')}</span>
           <Link to="/app/billing" className="rounded-lg bg-white px-3 py-1.5 text-[13px] font-semibold text-ink hover:bg-white/90">{t('cnt.locked_btn')}</Link>
         </div>
@@ -1053,17 +1089,17 @@ export default function Content() {
       <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[232px_minmax(0,1fr)]">
         {/* vositalar paneli */}
         <nav className="min-w-0">
-          <div className="scrollbar-thin -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 lg:sticky lg:top-4 lg:mx-0 lg:flex-col lg:gap-1 lg:overflow-visible lg:rounded-2xl lg:border lg:border-line lg:bg-white lg:p-2">
-            <div className="hidden px-2 pb-1 pt-1.5 text-[11px] font-bold uppercase tracking-wider text-ink-4 lg:block">{t('cnt.tools')}</div>
+          <div className="scrollbar-thin -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 lg:sticky lg:top-4 lg:mx-0 lg:flex-col lg:gap-1 lg:overflow-visible lg:rounded-xl lg:border lg:border-line lg:bg-white lg:p-1.5">
+            <div className="hidden px-2.5 pb-1.5 pt-2 text-[11px] font-medium uppercase tracking-[0.08em] text-ink-4 lg:block">{t('cnt.tools')}</div>
             {KINDS.map(({ k, icon: Icon, label, desc }) => {
               const on = kind === k && view === 'form'
               return (
                 <button key={k} onClick={() => { setKind(k); setView('form') }}
-                  className={`group flex shrink-0 items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition lg:w-full ${on ? 'bg-ink text-white shadow-sm' : 'bg-white text-ink hover:bg-soft lg:bg-transparent'} border border-line lg:border-0`}>
-                  <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg ${on ? 'bg-gradient-to-br from-brand-500 to-fuchsia-600 text-white' : 'bg-soft text-ink-3 group-hover:bg-white'}`}><Icon className="h-4 w-4" /></span>
+                  className={`group flex shrink-0 items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left transition lg:w-full lg:border-0 ${on ? 'border-ink bg-ink text-white lg:bg-soft lg:text-ink' : 'border-line bg-white text-ink-2 hover:text-ink lg:bg-transparent lg:hover:bg-soft/60'}`}>
+                  <Icon className={`h-4 w-4 shrink-0 ${on ? 'text-white lg:text-ink' : 'text-ink-4 group-hover:text-ink-2'}`} />
                   <span className="min-w-0">
-                    <span className="block whitespace-nowrap text-[13.5px] font-bold">{t(label)}</span>
-                    <span className={`hidden truncate text-[11.5px] lg:block ${on ? 'text-white/60' : 'text-ink-4'}`}>{t(desc)}</span>
+                    <span className={`block whitespace-nowrap text-[13px] ${on ? 'font-semibold' : 'font-medium'}`}>{t(label)}</span>
+                    <span className="hidden truncate text-[11.5px] text-ink-4 lg:block">{t(desc)}</span>
                   </span>
                 </button>
               )
@@ -1075,16 +1111,13 @@ export default function Content() {
           {view === 'result' ? (
             <div ref={resultRef}>
               <div className="mb-4 flex flex-wrap items-center gap-2">
-                <button onClick={() => setView('form')} className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-white px-3 py-2 text-[13px] font-semibold hover:bg-soft"><ChevronLeft className="h-4 w-4" />{t('cnt.new')}</button>
-                {cur && !busy && <h2 className="min-w-0 flex-1 truncate text-[17px] font-extrabold">{cur.title}</h2>}
+                <button onClick={() => setView('form')} className="inline-flex items-center gap-1 rounded-lg border border-line bg-white px-2.5 py-1.5 text-[12.5px] font-medium text-ink-2 hover:bg-soft hover:text-ink"><ChevronLeft className="h-4 w-4" />{t('cnt.new')}</button>
+                {cur && !busy && <h2 className="min-w-0 flex-1 truncate text-[16px] font-semibold tracking-tight text-ink">{cur.title}</h2>}
               </div>
               {busy ? (
-                <div className="card relative overflow-hidden p-10 text-center">
-                  <div className="pointer-events-none absolute -left-20 -top-20 h-64 w-64 rounded-full bg-fuchsia-400/20 blur-3xl" />
-                  <div className="pointer-events-none absolute -bottom-24 -right-16 h-64 w-64 rounded-full bg-brand-400/20 blur-3xl" />
-                  <div className="relative mx-auto mb-4 grid h-16 w-16 place-items-center rounded-2xl bg-gradient-to-br from-brand-500 to-fuchsia-600 text-white shadow-lg"><Wand2 className="h-7 w-7 animate-pulse" /></div>
-                  <div className="relative text-[16px] font-bold">{t('cnt.writing')}</div>
-                  <div className="relative mx-auto mt-5 max-w-sm space-y-2">{[90, 75, 82].map((w, i) => <div key={i} className="h-3 animate-pulse rounded-full bg-soft" style={{ width: `${w}%`, animationDelay: `${i * 150}ms` }} />)}</div>
+                <div className="rounded-xl border border-line bg-white p-6 sm:p-8">
+                  <div className="flex items-center gap-2.5 text-[13.5px] font-medium text-ink"><Loader2 className="h-4 w-4 animate-spin text-ink-3" />{t('cnt.writing')}</div>
+                  <div className="mt-6 space-y-3">{[92, 78, 85, 60, 70].map((w, i) => <div key={i} className="h-2.5 animate-pulse rounded bg-soft" style={{ width: `${w}%`, animationDelay: `${i * 120}ms` }} />)}</div>
                 </div>
               ) : cur && (
                 <>
@@ -1101,102 +1134,100 @@ export default function Content() {
             </div>
           ) : kind === 'chat' ? <ChatBox key={`new-${list?.items.length ?? 0}`} draft={null} mode="free" {...chatProps} onDraft={(d, u) => { onChatDraft(d, u); setView('result') }} /> : <>
           {kind === 'carousel' && (
-            <div className="card p-4 sm:p-5">
+            <div className="rounded-xl border border-line bg-white p-4 sm:p-6">
               <TemplateGallery value={tpl} onChange={id => { setTpl(id); if (id && slides === 1 && !PHOTO_DESIGNS.includes(parseTemplate(id)!.design)) setSlides(7) }} />
             </div>
           )}
-          <div className="card space-y-4 p-4 sm:p-5">
+          <div className="space-y-5 rounded-xl border border-line bg-white p-4 sm:p-6">
             <div className="flex items-center gap-3 border-b border-line pb-4">
               {(() => { const K = KINDS.find(x => x.k === kind)!; const I = K.icon; return <>
-                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-brand-500 to-fuchsia-600 text-white shadow-sm"><I className="h-5 w-5" /></span>
-                <span className="min-w-0"><span className="block text-[16px] font-extrabold">{t(K.label)}</span><span className="block text-[12.5px] text-ink-3">{t(K.desc)}</span></span>
+                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-line text-ink-2"><I className="h-[18px] w-[18px]" /></span>
+                <span className="min-w-0"><span className="block text-[15px] font-semibold tracking-tight text-ink">{t(K.label)}</span><span className="block text-[12.5px] text-ink-3">{t(K.desc)}</span></span>
               </> })()}
             </div>
             {kind === 'review' && (
-              <label className="flex cursor-pointer items-center gap-3 rounded-xl border-2 border-dashed border-line p-4 hover:bg-soft/60">
-                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600">{reading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Upload className="h-5 w-5" />}</span>
+              <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-dashed border-ink/15 p-4 transition hover:border-ink/30 hover:bg-soft/40">
+                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-line text-ink-2">{reading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Upload className="h-5 w-5" />}</span>
                 <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[14px] font-bold">{videoName || t('cnt.video_pick')}</span>
+                  <span className="block truncate text-[13.5px] font-medium text-ink">{videoName || t('cnt.video_pick')}</span>
                   <span className="block text-[12px] text-ink-3">{t('cnt.video_hint')}</span>
                 </span>
                 {!!frames.length && <span className="flex -space-x-3">{frames.slice(0, 4).map((f, i) => <img key={i} src={f} className="h-12 w-9 rounded-md border-2 border-white object-cover" />)}</span>}
                 <input type="file" accept="video/*" className="hidden" onChange={e => { pickVideo(e.target.files?.[0]); e.target.value = '' }} />
               </label>
             )}
-            {kind === 'audit' && <p className="rounded-xl bg-soft/70 px-3 py-2.5 text-[13px] text-ink-2">{t('cnt.audit_hint')}</p>}
+            {kind === 'audit' && <p className="rounded-lg border border-line bg-soft/40 px-3 py-2.5 text-[13px] text-ink-2">{t('cnt.audit_hint')}</p>}
             <div>
-              <label className="mb-1.5 block text-[13px] font-bold">{kind === 'audit' ? t('cnt.audit_focus') : kind === 'review' ? t('cnt.review_notes') : t('cnt.topic')}</label>
-              <textarea className="input resize-y text-[14px]" rows={kind === 'audit' ? 2 : 3} maxLength={1500} value={topic} onChange={e => setTopic(e.target.value)} placeholder={kind === 'audit' ? t('cnt.audit_ph') : t('cnt.topic_ph')} />
+              <label className="flabel">{kind === 'audit' ? t('cnt.audit_focus') : kind === 'review' ? t('cnt.review_notes') : t('cnt.topic')}</label>
+              <textarea className="field resize-y leading-relaxed" rows={kind === 'audit' ? 2 : 4} maxLength={1500} value={topic} onChange={e => setTopic(e.target.value)} placeholder={kind === 'audit' ? t('cnt.audit_ph') : t('cnt.topic_ph')} />
               {TOPIC_KINDS.includes(kind) && (
-                <div className="mt-2 flex flex-wrap gap-1.5">
-                  {examples.map(k => <button key={k} onClick={() => setTopic(t(k))} className="rounded-full bg-soft px-2.5 py-1 text-[12px] text-ink-2 hover:bg-[#e9e9ee]">{t(k)}</button>)}
+                <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                  <span className="mr-0.5 text-[12px] text-ink-4">{t('cnt.examples')}</span>
+                  {examples.map(k => <button key={k} onClick={() => setTopic(t(k))} className="rounded-md border border-line px-2 py-0.5 text-[12px] text-ink-3 transition hover:border-ink/20 hover:text-ink">{t(k)}</button>)}
                 </div>
               )}
             </div>
 
             {(TOPIC_KINDS.includes(kind) || kind === 'plan') && <div>
-              <div className="mb-1.5 text-[13px] font-bold">{t('cnt.goal')}</div>
-              <div className="flex flex-wrap gap-1.5">
-                {GOALS.map(g => (
-                  <button key={g} onClick={() => setGoal(g)}
-                    className={`rounded-lg border px-3 py-1.5 text-[12.5px] font-semibold ${goal === g ? 'border-brand-300 bg-brand-50 text-brand-700' : 'border-line hover:bg-soft'}`}>{t(`cnt.g.${g}` as TKey)}</button>
-                ))}
+              <div className="flabel">{t('cnt.goal')}</div>
+              <div className="seg sm:max-w-md">
+                {GOALS.map(g => <button key={g} onClick={() => setGoal(g)} className={`seg-btn ${goal === g ? 'seg-on' : ''}`}>{t(`cnt.g.${g}` as TKey)}</button>)}
               </div>
             </div>}
 
             <div className="grid gap-4 sm:grid-cols-3">
               {TOPIC_KINDS.includes(kind) && <div>
-                <div className="mb-1.5 text-[13px] font-bold">{t('cnt.product')}</div>
-                <select className="input text-[13px]" value={productId} onChange={e => setProductId(Number(e.target.value))}>
+                <div className="flabel">{t('cnt.product')}</div>
+                <select className="field text-[13px]" value={productId} onChange={e => setProductId(Number(e.target.value))}>
                   <option value={0}>{t('cnt.product_none')}</option>
                   {products.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
               </div>}
               <div>
-                <div className="mb-1.5 text-[13px] font-bold">{t('cnt.lang')}</div>
-                <select className="input text-[13px]" value={clang} onChange={e => setClang(e.target.value as Lang)}>
+                <div className="flabel">{t('cnt.lang')}</div>
+                <select className="field text-[13px]" value={clang} onChange={e => setClang(e.target.value as Lang)}>
                   {LANGS.map(l => <option key={l.code} value={l.code}>{l.label}</option>)}
                 </select>
               </div>
               {kind === 'carousel' && (
                 <div>
-                  <div className="mb-1.5 text-[13px] font-bold">{t('cnt.format')}</div>
-                  <div className="flex gap-1.5">{[1, 5, 7, 10].map(n => <button key={n} onClick={() => setSlides(n)} className={`flex-1 rounded-lg border py-2 text-[13px] font-semibold ${slides === n ? 'border-brand-300 bg-brand-50 text-brand-700' : 'border-line hover:bg-soft'}`}>{n === 1 ? t('cnt.post') : n}</button>)}</div>
+                  <div className="flabel">{t('cnt.format')}</div>
+                  <div className="seg">{[1, 5, 7, 10].map(n => <button key={n} onClick={() => setSlides(n)} className={`seg-btn px-1 ${slides === n ? 'seg-on' : ''}`}>{n === 1 ? t('cnt.post') : n}</button>)}</div>
                 </div>
               )}
               {kind === 'plan' && (
                 <div>
-                  <div className="mb-1.5 text-[13px] font-bold">{t('cnt.days')}</div>
-                  <div className="flex gap-1.5">{[7, 14, 30].map(n => <button key={n} onClick={() => setDays(n)} className={`flex-1 rounded-lg border py-2 text-[13px] font-semibold ${days === n ? 'border-brand-300 bg-brand-50 text-brand-700' : 'border-line hover:bg-soft'}`}>{t('cnt.days_n', { n })}</button>)}</div>
+                  <div className="flabel">{t('cnt.days')}</div>
+                  <div className="seg">{[7, 14, 30].map(n => <button key={n} onClick={() => setDays(n)} className={`seg-btn px-1 ${days === n ? 'seg-on' : ''}`}>{t('cnt.days_n', { n })}</button>)}</div>
                 </div>
               )}
               {kind === 'reels' && (
                 <div>
-                  <div className="mb-1.5 text-[13px] font-bold">{t('cnt.duration')}</div>
-                  <div className="flex gap-1.5">{[15, 30, 60].map(n => <button key={n} onClick={() => setSeconds(n)} className={`flex-1 rounded-lg border py-2 text-[13px] font-semibold ${seconds === n ? 'border-brand-300 bg-brand-50 text-brand-700' : 'border-line hover:bg-soft'}`}>{n} s</button>)}</div>
+                  <div className="flabel">{t('cnt.duration')}</div>
+                  <div className="seg">{[15, 30, 60].map(n => <button key={n} onClick={() => setSeconds(n)} className={`seg-btn px-1 ${seconds === n ? 'seg-on' : ''}`}>{n} s</button>)}</div>
                 </div>
               )}
             </div>
 
             {kind === 'carousel' && !tplInfo && (
-              <div className="flex items-center gap-4 rounded-xl bg-soft/70 p-3">
+              <div className="flex items-center gap-4 rounded-lg border border-line bg-soft/40 p-3">
                 <ImageTile url={media.photo || ''} label={t('cnt.photo')} onChange={u => setMedia({ photo: u })} />
                 <ImageTile url={media.logo || ''} label={t('cnt.logo')} onChange={u => setMedia({ logo: u })} />
                 <p className="min-w-0 flex-1 text-[12.5px] leading-snug text-ink-3">{t('cnt.photo_hint')}</p>
               </div>
             )}
             {kind === 'carousel' && tplInfo && (
-              <div className="flex items-center gap-4 rounded-xl bg-soft/70 p-3">
+              <div className="flex items-center gap-4 rounded-lg border border-line bg-soft/40 p-3">
                 {PHOTO_DESIGNS.includes(tplInfo.design) && <ImageTile url={media.cut || ''} label={t('cnt.photo')} onChange={pickCut} />}
                 <ImageTile url={media.logo || ''} label={t('cnt.logo')} onChange={u => setMedia({ logo: u })} />
                 <p className="min-w-0 flex-1 text-[12.5px] leading-snug text-ink-3">
-                  {cutting ? <span className="inline-flex items-center gap-1.5 font-semibold text-brand-700"><Loader2 className="h-4 w-4 animate-spin" />{t('cnt.cutting')}</span>
+                  {cutting ? <span className="inline-flex items-center gap-1.5 font-medium text-ink"><Loader2 className="h-4 w-4 animate-spin" />{t('cnt.cutting')}</span>
                     : PHOTO_DESIGNS.includes(tplInfo.design) ? t('cnt.tpl_photo') : t('cnt.photo_hint')}
                 </p>
               </div>
             )}
 
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">
               <span className="text-[12px] text-ink-4">{kind === 'carousel' && tplInfo ? t(`cnt.dz.${tplInfo.design}` as TKey) : ''}</span>
               <Button size="lg" loading={busy} disabled={list ? !list.ai_available || locked || reading || cutting : false} onClick={() => generate()}>
                 {!busy && <Wand2 className="h-4 w-4" />}{busy ? t('cnt.writing') : t('cnt.generate')}
