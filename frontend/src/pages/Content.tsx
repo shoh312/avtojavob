@@ -1,10 +1,10 @@
 import { createElement, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { ArrowUp, CalendarDays, Check, History, MessageCircle, ChevronLeft, ChevronRight, Clapperboard, Upload, Copy, Download, Film, GalleryHorizontalEnd, Lightbulb, Loader2, Lock, Palette, PenLine, Plus, ScanSearch, Sparkles, Trash2, Video, Wand2, X } from 'lucide-react'
+import { ArrowUp, CalendarDays, Check, History, LayoutTemplate, MessageCircle, Paperclip, ChevronLeft, ChevronRight, Clapperboard, Upload, Copy, Download, Film, GalleryHorizontalEnd, Lightbulb, Loader2, Lock, Palette, PenLine, Plus, ScanSearch, Sparkles, Trash2, Video, X } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { api, ApiError } from '../api'
 import { useAuth } from '../auth'
-import { LANGS, useI18n, useTimeAgo, type Lang, type TKey } from '../i18n'
-import { Button, Empty, useToast } from '../components/ui'
+import { useI18n, useTimeAgo, type Lang, type TKey } from '../i18n'
+import { Button, useToast } from '../components/ui'
 import { Onboarding } from './Home'
 import { uploadImage } from './Products'
 import { DEFAULT_STYLE, EDIT_FONTS, EDIT_LAYOUTS, EDIT_PALETTES, FONTS, ICON_NAMES, PALETTES, PHOTO_LAYOUTS, H, W, drawSlide, layoutOf, loadFonts, loadImage, type Badge, type Slide, type Style } from './carousel'
@@ -43,8 +43,6 @@ const KINDS: { k: Kind; icon: typeof Film; label: TKey; desc: TKey }[] = [
   { k: 'audit', icon: ScanSearch, label: 'cnt.k.audit', desc: 'cnt.k.audit_d' },
   { k: 'review', icon: Video, label: 'cnt.k.review', desc: 'cnt.k.review_d' },
 ]
-const TOPIC_KINDS: Kind[] = ['hooks', 'reels', 'carousel']
-const GOALS: Goal[] = ['sell', 'engage', 'expert', 'story']
 
 // ---------------------------------------------------------------- nusxalash
 
@@ -952,325 +950,315 @@ function ChatBox({ draft, mode, chatUsed, chatLimit, onDraft, onAction }: {
   )
 }
 
+/* ---------------------------------------------------------------- ChatGPT uslubidagi asosiy ekran */
+
+type AskMsg = ChatMsg & { draft_id?: number | null; draft?: Draft | null }
+
+function ResultCard({ draft, onScript, onOpen }: { draft: Draft; onScript: (s: string) => void; onOpen: (d: Draft) => void }) {
+  const { t } = useI18n()
+  const { account } = useAuth()
+  const K = KINDS.find(x => x.k === draft.kind)
+  const Icon = K?.icon || Sparkles
+  const d = draft.data
+  const style: Style = { ...DEFAULT_STYLE, ...(d.style || {}) }
+  const slides = d.slides || []
+  return (
+    <div className="mt-3 overflow-hidden rounded-xl border border-line bg-white">
+      <div className="flex items-center gap-2.5 border-b border-line bg-soft/40 px-4 py-2.5">
+        <Icon className="h-4 w-4 shrink-0 text-ink-3" />
+        <span className="text-[12px] font-medium text-ink-3">{K ? t(K.label) : ''}</span>
+        <span className="min-w-0 flex-1 truncate text-[13px] font-semibold text-ink">{draft.title}</span>
+        {draft.kind === 'carousel' && <button onClick={() => onOpen(draft)} className="inline-flex shrink-0 items-center gap-1 rounded-md px-2 py-1 text-[12px] font-medium text-ink-2 hover:bg-white hover:text-ink"><PenLine className="h-3.5 w-3.5" />{t('cnt.open_editor')}</button>}
+      </div>
+      <div className="p-3 sm:p-4">
+        {draft.kind === 'carousel' ? (
+          <button onClick={() => onOpen(draft)} className="scrollbar-thin -mx-1 flex w-[calc(100%+8px)] gap-2 overflow-x-auto px-1 pb-1 text-left">
+            {slides.map((s, i) => (
+              <div key={i} className="w-[150px] shrink-0 sm:w-[170px]">
+                <SlideCanvas s={s} i={i} total={slides.length} style={style} handle={account?.username || ''} photo={style.photo || ''} className="aspect-[4/5] w-full rounded-lg ring-1 ring-black/5" />
+              </div>
+            ))}
+          </button>
+        ) : draft.kind === 'hooks' ? <HooksView d={d} onScript={onScript} />
+          : draft.kind === 'reels' ? <ReelsView d={d} />
+          : draft.kind === 'plan' ? <PlanView d={d} onScript={onScript} />
+          : draft.kind === 'audit' ? <AuditView d={d} />
+          : draft.kind === 'review' ? <ReviewView d={d} /> : null}
+      </div>
+    </div>
+  )
+}
+
+function Modal({ open, onClose, wide, children, title }: { open: boolean; onClose: () => void; wide?: boolean; title: string; children: ReactNode }) {
+  if (!open) return null
+  return (
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-ink/40 p-3 backdrop-blur-[2px] sm:p-8" onClick={onClose}>
+      <div className={`w-full ${wide ? 'max-w-6xl' : 'max-w-4xl'} overflow-hidden rounded-xl bg-white shadow-2xl`} onClick={e => e.stopPropagation()}>
+        <div className="flex items-center gap-2 border-b border-line px-4 py-3">
+          <div className="min-w-0 flex-1 truncate text-[14px] font-semibold">{title}</div>
+          <button onClick={onClose} className="rounded-md p-1.5 text-ink-3 hover:bg-soft"><X className="h-4 w-4" /></button>
+        </div>
+        <div className="p-4 sm:p-5">{children}</div>
+      </div>
+    </div>
+  )
+}
+
 export default function Content() {
   const { t, lang } = useI18n()
   const { account } = useAuth()
   const toast = useToast()
   const timeAgo = useTimeAgo()
-  const [kind, setKind] = useState<Kind>('reels')
-  const [topic, setTopic] = useState('')
-  const [goal, setGoal] = useState<Goal>('sell')
-  const [clang, setClang] = useState<Lang>(lang)
-  const [slides, setSlides] = useState(7)
-  const [seconds, setSeconds] = useState(30)
-  const [productId, setProductId] = useState(0)
-  const [days, setDays] = useState(30)
+  const [list, setList] = useState<ListResp | null>(null)
+  const [thread, setThread] = useState<Draft | null>(null)      // joriy suhbat (kind=chat)
+  const [legacy, setLegacy] = useState<Draft | null>(null)      // eski, suhbatsiz natija
+  const [msgs, setMsgs] = useState<AskMsg[]>([])
+  const [text, setText] = useState('')
+  const [sending, setSending] = useState(false)
+  const [tpl, setTpl] = useState('')
   const [frames, setFrames] = useState<string[]>([])
   const [videoName, setVideoName] = useState('')
-  const [reading, setReading] = useState(false)
-  const [tpl, setTpl] = useState('')
-  const [cutting, setCutting] = useState(false)
-  const mediaKey = `cf_media_${account?.id || 0}`
-  const [media, setMediaState] = useState<{ photo?: string; logo?: string; cut?: string }>({})
-  useEffect(() => { try { setMediaState(JSON.parse(localStorage.getItem(mediaKey) || '{}')) } catch { setMediaState({}) } }, [mediaKey])
-  const setMedia = (p: { photo?: string; logo?: string; cut?: string }) => setMediaState(m => {
-    const n = { ...m, ...p }
-    try { localStorage.setItem(mediaKey, JSON.stringify(n)) } catch { /* */ }
-    return n
-  })
-  const [products, setProducts] = useState<{ id: number; name: string; image_url?: string | null }[]>([])
-  const [list, setList] = useState<ListResp | null>(null)
-  const [cur, setCur] = useState<Draft | null>(null)
-  const [busy, setBusy] = useState(false)
-  const [view, setView] = useState<'form' | 'result'>('form')
-  const [histOpen, setHistOpen] = useState(false)
-  const resultRef = useRef<HTMLDivElement>(null)
+  const [photo, setPhoto] = useState('')
+  const [attachBusy, setAttachBusy] = useState(false)
+  const [tplOpen, setTplOpen] = useState(false)
+  const [editor, setEditor] = useState<Draft | null>(null)
+  const [sideOpen, setSideOpen] = useState(false)
+  const taRef = useRef<HTMLTextAreaElement>(null)
+  const fileRef = useRef<HTMLInputElement>(null)
+  const endRef = useRef<HTMLDivElement>(null)
 
   const load = useCallback(() => {
     if (!account) return
     api.get<ListResp>(`/api/content?account_id=${account.id}`).then(setList).catch(() => setList({ items: [], used_today: 0, daily_limit: 0, ai_available: false }))
   }, [account])
   useEffect(load, [load])
-  useEffect(() => {
-    if (!account) return
-    api.get<{ items: { id: number; name: string; active: boolean; image_url?: string | null }[] }>(`/api/products?account_id=${account.id}`)
-      .then(r => setProducts(r.items.filter(p => p.active))).catch(() => setProducts([]))
-  }, [account])
+  useEffect(() => { const el = taRef.current; if (el) { el.style.height = 'auto'; el.style.height = `${Math.min(el.scrollHeight, 200)}px` } }, [text])
+  useEffect(() => { if (msgs.length) endRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }) }, [msgs.length, sending])
   if (!account) return <Onboarding />
 
-  const generate = async (over?: { kind?: Kind; topic?: string }) => {
-    const k = over?.kind ?? kind, tp = (over?.topic ?? topic).trim()
-    if (TOPIC_KINDS.includes(k) && !tp && !productId) { toast(t('cnt.need_topic')); return }
-    if (k === 'review' && frames.length < 2) { toast(t('cnt.need_video'), 'error'); return }
-    const tp0 = k === 'carousel' ? parseTemplate(tpl) : null
-    if (k === 'carousel' && !tp0 && (!media.photo || !media.logo)) { toast(t('cnt.need_media'), 'error'); return }
-    if (tp0 && PHOTO_DESIGNS.includes(tp0.design) && !media.cut) { toast(t('cnt.need_photo'), 'error'); return }
-    setBusy(true)
-    setView('result')
-    window.scrollTo({ top: 0, behavior: 'smooth' })
-    try {
-      const d = await api.post<Draft>('/api/content/generate', { account_id: account.id, kind: k, topic: tp, goal, lang: clang, slides, seconds, days, product_id: TOPIC_KINDS.includes(k) ? productId || null : null, photo: (tp0 ? media.cut : media.photo) || '', logo: media.logo || '', template: tp0 ? tpl : undefined, frames: k === 'review' ? frames : undefined })
-      setCur(d)
-      load()
-    } catch (e) {
-      setView(cur ? 'result' : 'form')
-      const code = e instanceof ApiError ? e.code : ''
-      const detail = e instanceof ApiError && e.detail ? `: ${e.detail}` : ''
-      toast(code === 'need_media' ? t('cnt.need_media') : code === 'daily_limit' ? t('cnt.limit') : code === 'ai_unavailable' ? t('int.ai.unavailable')
-        : code === 'plan_locked' ? t('cnt.locked') : code === 'need_frames' ? t('cnt.need_video') : code === 'ig_error' ? t('cnt.ig_error')
-        : code === 'ai_failed' ? `${t('cnt.failed')}${detail}` : `${t('common.error')} (${code || 'network'})`)
-    } finally { setBusy(false) }
+  const items = (list?.items || []).filter(d => !(d.params as { thread_id?: number }).thread_id)
+  const newChat = () => { setThread(null); setLegacy(null); setMsgs([]); setText(''); setSideOpen(false); setTimeout(() => taRef.current?.focus(), 30) }
+  const openItem = (d: Draft) => {
+    setSideOpen(false)
+    if (d.kind === 'chat') {
+      setLegacy(null); setThread(d); setMsgs([])
+      api.get<{ messages: AskMsg[] }>(`/api/content/${d.id}/chat`).then(r => setMsgs(r.messages)).catch(() => setMsgs([]))
+    } else { setThread(null); setMsgs([]); setLegacy(d) }
   }
   const remove = async (d: Draft) => {
     if (!confirm(`${d.title}\n${t('common.confirm_delete')}`)) return
     await api.del(`/api/content/${d.id}`).catch(() => {})
-    if (cur?.id === d.id) { setCur(null); setView('form') }
+    if (thread?.id === d.id || legacy?.id === d.id) newChat()
     load()
   }
-  const toScript = (hook: string) => {
-    setKind('reels'); setTopic(hook)
-    generate({ kind: 'reels', topic: hook })
+  const clearAttach = () => { setTpl(''); setFrames([]); setVideoName(''); setPhoto('') }
+  const send = async (raw?: string) => {
+    const v = (raw ?? text).trim()
+    if (!v || sending) return
+    if (legacy) setLegacy(null)
+    setSending(true)
+    setMsgs(m => [...m, { id: -Date.now(), role: 'user', text: v, action: null, changed: false }])
+    setText('')
+    try {
+      const r = await api.post<{ thread: Draft; messages: AskMsg[]; chat_used: number; used_today: number }>('/api/content/ask', {
+        account_id: account.id, thread_id: thread?.id || undefined, text: v, lang,
+        template: tpl || undefined, frames: frames.length ? frames : undefined, photo: photo || undefined,
+      })
+      setThread(r.thread); setMsgs(r.messages); clearAttach()
+      setList(l => l ? { ...l, chat_used: r.chat_used, used_today: r.used_today, items: [r.thread, ...l.items.filter(x => x.id !== r.thread.id)] } : l)
+    } catch (e) {
+      setMsgs(m => m.filter(x => x.id > 0)); setText(v)
+      const code = e instanceof ApiError ? e.code : ''
+      const detail = e instanceof ApiError && e.detail ? `: ${e.detail}` : ''
+      toast(code === 'chat_limit' ? t('cnt.chat_limit') : code === 'daily_limit' ? t('cnt.limit') : code === 'too_fast' ? t('cnt.chat_fast')
+        : code === 'too_long' ? t('cnt.chat_long') : code === 'thread_full' ? t('cnt.chat_full') : code === 'plan_locked' ? t('cnt.locked')
+        : code === 'ai_unavailable' ? t('int.ai.unavailable') : code === 'ig_error' ? t('cnt.ig_error') : code === 'need_media' ? t('cnt.need_photo')
+        : `${t('cnt.failed')}${detail}`, 'error')
+    } finally { setSending(false) }
   }
-  const onChatDraft = (d: Draft, used: number) => {
-    setCur(d)
-    setList(l => l ? { ...l, chat_used: used, items: l.items.some(x => x.id === d.id) ? l.items.map(x => x.id === d.id ? d : x) : [d, ...l.items] } : l)
-  }
-  const onAction = (a: { kind: Kind; topic: string }) => {
-    setKind(a.kind); setTopic(a.topic); setView('form'); window.scrollTo({ top: 0, behavior: 'smooth' })
-  }
-  const chatProps = { chatUsed: list?.chat_used ?? 0, chatLimit: list?.chat_limit, onDraft: onChatDraft, onAction }
-  const examples: TKey[] = ['cnt.ex1', 'cnt.ex2', 'cnt.ex3']
-  const locked = list?.daily_limit === 0
-  const pickVideo = async (f?: File) => {
+  const pickFile = async (f?: File) => {
     if (!f) return
-    setReading(true)
-    try { setFrames(await videoFrames(f)); setVideoName(f.name) }
-    catch { setFrames([]); setVideoName(''); toast(t('cnt.video_bad'), 'error') }
-    finally { setReading(false) }
+    setAttachBusy(true)
+    try {
+      if (f.type.startsWith('video/')) { setFrames(await videoFrames(f)); setVideoName(f.name) }
+      else {
+        let url = (await uploadImage(f)).image_url
+        const tp0 = parseTemplate(tpl)
+        if (tp0 && PHOTO_DESIGNS.includes(tp0.design)) {
+          try { url = (await api.post<{ image_url: string }>('/api/content/cutout', { image: url })).image_url } catch { toast(t('cnt.cut_fail')) }
+        }
+        setPhoto(url)
+      }
+    } catch { toast(t('cnt.video_bad'), 'error') }
+    finally { setAttachBusy(false) }
   }
+  const starters: { k: Kind; icon: typeof Film; label: TKey; run: () => void }[] = [
+    { k: 'hooks', icon: Lightbulb, label: 'cnt.k.hooks', run: () => { setText(t('cnt.p.hooks')); taRef.current?.focus() } },
+    { k: 'reels', icon: Clapperboard, label: 'cnt.k.reels', run: () => { setText(t('cnt.p.reels')); taRef.current?.focus() } },
+    { k: 'carousel', icon: GalleryHorizontalEnd, label: 'cnt.k.carousel', run: () => { setText(t('cnt.p.carousel')); setTplOpen(true) } },
+    { k: 'plan', icon: CalendarDays, label: 'cnt.k.plan', run: () => send(t('cnt.p.plan')) },
+    { k: 'audit', icon: ScanSearch, label: 'cnt.k.audit', run: () => send(t('cnt.p.audit')) },
+    { k: 'review', icon: Video, label: 'cnt.k.review', run: () => fileRef.current?.click() },
+  ]
+  const toScript = (s: string) => send(`${t('cnt.p.reels')}${s}`)
+  const lastByDraft = new Map<number, number>()
+  msgs.forEach((m, i) => { if (m.draft_id) lastByDraft.set(m.draft_id, i) })
+  const locked = list?.daily_limit === 0
+  const empty = !msgs.length && !legacy
   const tplInfo = parseTemplate(tpl)
-  const pickCut = async (url: string) => {
-    if (!url) { setMedia({ cut: '' }); return }
-    setMedia({ cut: url })
-    setCutting(true)
-    try { setMedia({ cut: (await api.post<{ image_url: string }>('/api/content/cutout', { image: url })).image_url }) }
-    catch { toast(t('cnt.cut_fail')) }
-    finally { setCutting(false) }
-  }
-  const KIcon = (k: Kind) => KINDS.find(x => x.k === k)!.icon
+  const chatLeft = list?.chat_limit ? Math.max(0, list.chat_limit - (list.chat_used || 0)) : null
+
+  const composer = (
+    <div className="w-full">
+      <div className="rounded-2xl border border-line bg-white shadow-[0_1px_3px_rgba(16,24,40,.06)] transition focus-within:border-ink/25 focus-within:shadow-[0_4px_16px_-6px_rgba(16,24,40,.15)]">
+        {(tplInfo || frames.length > 0 || photo || attachBusy) && (
+          <div className="flex flex-wrap gap-2 px-3 pt-3">
+            {tplInfo && <span className="inline-flex items-center gap-2 rounded-lg border border-line py-1 pl-1 pr-2 text-[12px] font-medium text-ink-2"><TplMini id={tpl} />{t(`cnt.dz.${tplInfo.design}` as TKey)}<button onClick={() => setTpl('')} className="text-ink-4 hover:text-ink"><X className="h-3.5 w-3.5" /></button></span>}
+            {frames.length > 0 && <span className="inline-flex items-center gap-2 rounded-lg border border-line py-1 pl-1 pr-2 text-[12px] font-medium text-ink-2"><img src={frames[0]} className="h-8 w-6 rounded object-cover" /><span className="max-w-[160px] truncate">{videoName}</span><button onClick={() => { setFrames([]); setVideoName('') }} className="text-ink-4 hover:text-ink"><X className="h-3.5 w-3.5" /></button></span>}
+            {photo && <span className="inline-flex items-center gap-2 rounded-lg border border-line py-1 pl-1 pr-2 text-[12px] font-medium text-ink-2"><img src={photo} className="h-8 w-8 rounded object-cover" />{t('cnt.photo')}<button onClick={() => setPhoto('')} className="text-ink-4 hover:text-ink"><X className="h-3.5 w-3.5" /></button></span>}
+            {attachBusy && <span className="inline-flex items-center gap-1.5 px-1 text-[12px] text-ink-3"><Loader2 className="h-3.5 w-3.5 animate-spin" />{t('cnt.attaching')}</span>}
+          </div>
+        )}
+        <textarea ref={taRef} rows={1} maxLength={1000} value={text} onChange={e => setText(e.target.value)} disabled={chatLeft === 0 || locked}
+          onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send() } }}
+          placeholder={locked ? t('cnt.locked') : chatLeft === 0 ? t('cnt.chat_limit') : t('cnt.ask_ph')}
+          className="block max-h-[200px] w-full resize-none bg-transparent px-4 pb-1 pt-3.5 text-[15px] leading-relaxed text-ink outline-none placeholder:text-ink-4" />
+        <div className="flex items-center gap-1 px-2.5 pb-2.5 pt-1">
+          <button onClick={() => fileRef.current?.click()} title={t('cnt.attach')} className="grid h-8 w-8 place-items-center rounded-lg text-ink-3 transition hover:bg-soft hover:text-ink"><Paperclip className="h-4 w-4" /></button>
+          <button onClick={() => setTplOpen(true)} title={t('cnt.tpl_title')} className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2 text-[12.5px] font-medium text-ink-3 transition hover:bg-soft hover:text-ink"><LayoutTemplate className="h-4 w-4" /><span className="hidden sm:inline">{t('cnt.templates')}</span></button>
+          <div className="flex-1" />
+          {text.length > 800 && <span className="mr-1 text-[11px] tabular-nums text-ink-4">{text.length}/1000</span>}
+          <button onClick={() => send()} disabled={sending || !text.trim() || chatLeft === 0 || locked} title={t('cnt.chat_send')}
+            className="grid h-8 w-8 place-items-center rounded-lg bg-ink text-white transition hover:bg-ink/85 disabled:bg-soft disabled:text-ink-4">
+            {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <ArrowUp className="h-4 w-4" />}
+          </button>
+        </div>
+      </div>
+      <input ref={fileRef} type="file" accept="video/*,image/jpeg,image/png,image/webp" className="hidden" onChange={e => { pickFile(e.target.files?.[0]); e.target.value = '' }} />
+    </div>
+  )
+
+  const sidebar = (
+    <div className="flex h-full flex-col">
+      <button onClick={newChat} className="mb-3 inline-flex items-center gap-2 rounded-lg border border-line bg-white px-3 py-2 text-[13px] font-medium text-ink hover:bg-soft"><Plus className="h-4 w-4" />{t('cnt.new_chat')}</button>
+      <div className="px-1 pb-1.5 text-[11px] font-medium uppercase tracking-[0.08em] text-ink-4">{t('cnt.history')}</div>
+      <div className="scrollbar-thin -mx-1 min-h-0 flex-1 overflow-y-auto px-1">
+        {!list ? <div className="p-4 text-center"><Loader2 className="mx-auto h-4 w-4 animate-spin text-ink-4" /></div>
+          : !items.length ? <div className="px-1 py-3 text-[12.5px] text-ink-4">{t('cnt.history_empty')}</div>
+          : items.map(d => {
+            const on = thread?.id === d.id || legacy?.id === d.id
+            const Icon = d.kind === 'chat' ? MessageCircle : (KINDS.find(x => x.k === d.kind)?.icon || Sparkles)
+            return (
+              <div key={d.id} className={`group flex items-center gap-1 rounded-lg ${on ? 'bg-soft' : 'hover:bg-soft/60'}`}>
+                <button onClick={() => openItem(d)} className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left">
+                  <Icon className="h-3.5 w-3.5 shrink-0 text-ink-4" />
+                  <span className="min-w-0"><span className={`block truncate text-[13px] ${on ? 'font-medium text-ink' : 'text-ink-2'}`}>{d.title}</span><span className="block text-[11px] text-ink-4">{timeAgo(d.created_at)}</span></span>
+                </button>
+                <button onClick={() => remove(d)} title={t('common.delete')} className="mr-1 rounded p-1 text-ink-4 opacity-0 hover:text-ink group-hover:opacity-100"><Trash2 className="h-3.5 w-3.5" /></button>
+              </div>
+            )
+          })}
+      </div>
+      {list && (
+        <div className="mt-3 space-y-1.5 border-t border-line pt-3 text-[11.5px] text-ink-3">
+          {list.daily_limit ? <div className="flex justify-between"><span>{t('cnt.gen_today')}</span><span className="tabular-nums">{list.used_today} / {list.daily_limit}</span></div> : null}
+          {list.chat_limit ? <div className="flex justify-between"><span>{t('cnt.msg_today')}</span><span className="tabular-nums">{list.chat_used || 0} / {list.chat_limit}</span></div> : null}
+        </div>
+      )}
+    </div>
+  )
 
   return (
     <>
-      {/* sarlavha: hisoblagich va tarix */}
-      <div className="mb-5 flex flex-wrap items-center gap-3">
-        <div className="min-w-0 flex-1">
-          <h1 className="whitespace-nowrap text-[22px] font-semibold tracking-tight text-ink sm:text-[24px]">{t('cnt.title')}</h1>
-          <p className="mt-1 hidden text-[13.5px] text-ink-3 sm:block">{t('cnt.sub')}</p>
-        </div>
-        {list && list.daily_limit !== 0 && (
-          <div className="hidden items-center gap-2.5 rounded-lg border border-line bg-white px-3 py-2 sm:flex">
-            <div className="text-[12px] font-semibold text-ink-3">{t('cnt.used', { n: list.used_today, max: list.daily_limit ?? '∞' })}</div>
-            {list.daily_limit ? <div className="h-1.5 w-20 overflow-hidden rounded-full bg-soft"><div className="h-full rounded-full bg-ink" style={{ width: `${Math.min(100, list.used_today / list.daily_limit * 100)}%` }} /></div> : null}
-          </div>
-        )}
-        <button onClick={() => setHistOpen(true)} className="relative inline-flex items-center gap-2 rounded-lg border border-line bg-white px-3 py-2 text-[13px] font-medium hover:bg-soft">
-          <History className="h-4 w-4" />{t('cnt.history')}
-          {!!list?.items.length && <span className="rounded bg-soft px-1.5 text-[11.5px] font-medium tabular-nums text-ink-3">{list.items.length}</span>}
-        </button>
-      </div>
       {list && !list.ai_available && <div className="mb-4 rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 text-[13px] text-amber-800">{t('int.ai.unavailable')}</div>}
       {locked && (
         <div className="mb-4 flex flex-wrap items-center gap-3 rounded-lg bg-ink px-4 py-3 text-[13.5px] text-white">
-          <Lock className="h-4 w-4 shrink-0 text-brand-400" /><span className="min-w-0 flex-1">{t('cnt.locked')}</span>
+          <Lock className="h-4 w-4 shrink-0 text-white/70" /><span className="min-w-0 flex-1">{t('cnt.locked')}</span>
           <Link to="/app/billing" className="rounded-lg bg-white px-3 py-1.5 text-[13px] font-semibold text-ink hover:bg-white/90">{t('cnt.locked_btn')}</Link>
         </div>
       )}
+      <div className="grid min-h-[calc(100vh-140px)] grid-cols-[minmax(0,1fr)] gap-6 lg:grid-cols-[220px_minmax(0,1fr)]">
+        <aside className="hidden lg:block"><div className="sticky top-6 h-[calc(100vh-120px)]">{sidebar}</div></aside>
 
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-5 lg:grid-cols-[232px_minmax(0,1fr)]">
-        {/* vositalar paneli */}
-        <nav className="min-w-0">
-          <div className="scrollbar-thin -mx-1 flex gap-1.5 overflow-x-auto px-1 pb-1 lg:sticky lg:top-4 lg:mx-0 lg:flex-col lg:gap-1 lg:overflow-visible lg:rounded-xl lg:border lg:border-line lg:bg-white lg:p-1.5">
-            <div className="hidden px-2.5 pb-1.5 pt-2 text-[11px] font-medium uppercase tracking-[0.08em] text-ink-4 lg:block">{t('cnt.tools')}</div>
-            {KINDS.map(({ k, icon: Icon, label, desc }) => {
-              const on = kind === k && view === 'form'
-              return (
-                <button key={k} onClick={() => { setKind(k); setView('form') }}
-                  className={`group flex shrink-0 items-center gap-2.5 rounded-lg border px-2.5 py-2 text-left transition lg:w-full lg:border-0 ${on ? 'border-ink bg-ink text-white lg:bg-soft lg:text-ink' : 'border-line bg-white text-ink-2 hover:text-ink lg:bg-transparent lg:hover:bg-soft/60'}`}>
-                  <Icon className={`h-4 w-4 shrink-0 ${on ? 'text-white lg:text-ink' : 'text-ink-4 group-hover:text-ink-2'}`} />
-                  <span className="min-w-0">
-                    <span className={`block whitespace-nowrap text-[13px] ${on ? 'font-semibold' : 'font-medium'}`}>{t(label)}</span>
-                    <span className="hidden truncate text-[11.5px] text-ink-4 lg:block">{t(desc)}</span>
-                  </span>
-                </button>
-              )
-            })}
+        <section className="flex min-w-0 flex-col">
+          <div className="mb-2 flex items-center gap-2 lg:hidden">
+            <button onClick={() => setSideOpen(true)} className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-2.5 py-1.5 text-[12.5px] font-medium"><History className="h-4 w-4" />{t('cnt.history')}</button>
+            <button onClick={newChat} className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-white px-2.5 py-1.5 text-[12.5px] font-medium"><Plus className="h-4 w-4" />{t('cnt.new_chat')}</button>
           </div>
-        </nav>
 
-        <div className="min-w-0 space-y-4">
-          {view === 'result' ? (
-            <div ref={resultRef}>
-              <div className="mb-4 flex flex-wrap items-center gap-2">
-                <button onClick={() => setView('form')} className="inline-flex items-center gap-1 rounded-lg border border-line bg-white px-2.5 py-1.5 text-[12.5px] font-medium text-ink-2 hover:bg-soft hover:text-ink"><ChevronLeft className="h-4 w-4" />{t('cnt.new')}</button>
-                {cur && !busy && <h2 className="min-w-0 flex-1 truncate text-[16px] font-semibold tracking-tight text-ink">{cur.title}</h2>}
-              </div>
-              {busy ? (
-                <div className="rounded-xl border border-line bg-white p-6 sm:p-8">
-                  <div className="flex items-center gap-2.5 text-[13.5px] font-medium text-ink"><Loader2 className="h-4 w-4 animate-spin text-ink-3" />{t('cnt.writing')}</div>
-                  <div className="mt-6 space-y-3">{[92, 78, 85, 60, 70].map((w, i) => <div key={i} className="h-2.5 animate-pulse rounded bg-soft" style={{ width: `${w}%`, animationDelay: `${i * 120}ms` }} />)}</div>
+          {empty ? (
+            <div className="flex flex-1 flex-col items-center justify-center py-10">
+              <div className="mx-auto w-full max-w-2xl">
+                <h1 className="text-center text-[26px] font-semibold tracking-tight text-ink sm:text-[30px]">{t('cnt.hero')}</h1>
+                <p className="mx-auto mt-2 max-w-md text-center text-[14px] text-ink-3">{t('cnt.hero_d')}</p>
+                <div className="mt-7">{composer}</div>
+                <div className="mt-4 flex flex-wrap justify-center gap-2">
+                  {starters.map(({ k, icon: Icon, label, run }) => (
+                    <button key={k} onClick={run} disabled={sending || locked} className="inline-flex items-center gap-1.5 rounded-full border border-line bg-white px-3 py-1.5 text-[12.5px] font-medium text-ink-2 transition hover:border-ink/20 hover:text-ink disabled:opacity-50">
+                      <Icon className="h-3.5 w-3.5 text-ink-4" />{t(label)}
+                    </button>
+                  ))}
                 </div>
-              ) : cur && (
-                <>
-                  {cur.kind === 'hooks' && <HooksView d={cur.data} onScript={toScript} />}
-                  {cur.kind === 'reels' && <ReelsView d={cur.data} />}
-                  {cur.kind === 'plan' && <PlanView d={cur.data} onScript={toScript} />}
-                  {cur.kind === 'audit' && <AuditView d={cur.data} />}
-                  {cur.kind === 'review' && <ReviewView d={cur.data} />}
-                  {cur.kind === 'carousel' && <CarouselView draft={cur} photo={products.find(p => p.id === cur.params.product_id)?.image_url || ''} onSaved={d => { setCur(d); load() }} />}
-                  {cur.kind === 'chat' ? <ChatBox draft={cur} mode="free" {...chatProps} />
-                    : <div className="mt-5"><ChatBox draft={cur} mode="refine" {...chatProps} onAction={undefined} /></div>}
-                </>
+              </div>
+            </div>
+          ) : (
+            <>
+              <div className="mx-auto w-full max-w-3xl flex-1 space-y-6 pb-6 pt-2">
+                {legacy && (
+                  <div>
+                    <ResultCard draft={legacy} onScript={toScript} onOpen={setEditor} />
+                    <div className="mt-4"><ChatBox draft={legacy} mode="refine" chatUsed={list?.chat_used ?? 0} chatLimit={list?.chat_limit} onDraft={(d, u) => { setLegacy(d); setList(l => l ? { ...l, chat_used: u } : l) }} /></div>
+                  </div>
+                )}
+                {msgs.map((m, i) => m.role === 'user' ? (
+                  <div key={m.id} className="flex justify-end">
+                    <div className="max-w-[85%] whitespace-pre-wrap rounded-2xl border border-line bg-white px-4 py-2.5 text-[14px] leading-relaxed text-ink shadow-[0_1px_2px_rgba(16,24,40,.04)]">{m.text}</div>
+                  </div>
+                ) : (
+                  <div key={m.id} className="flex gap-3">
+                    <span className="mt-0.5 grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-ink text-white"><Sparkles className="h-3.5 w-3.5" /></span>
+                    <div className="min-w-0 flex-1">
+                      {m.text && <div className="whitespace-pre-wrap pt-0.5 text-[14px] leading-[1.75] text-ink-2">{m.text}</div>}
+                      {m.changed && <div className="mt-1.5 inline-flex items-center gap-1 rounded-md border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11.5px] font-medium text-emerald-700"><Check className="h-3 w-3" />{t('cnt.chat_updated')}</div>}
+                      {m.draft && m.draft_id && lastByDraft.get(m.draft_id) === i && <ResultCard draft={m.draft} onScript={toScript} onOpen={setEditor} />}
+                    </div>
+                  </div>
+                ))}
+                {sending && (
+                  <div className="flex items-center gap-3">
+                    <span className="grid h-7 w-7 place-items-center rounded-lg bg-ink text-white"><Sparkles className="h-3.5 w-3.5" /></span>
+                    <span className="flex items-center gap-2 text-[13px] text-ink-3"><Loader2 className="h-3.5 w-3.5 animate-spin" />{t('cnt.thinking')}</span>
+                  </div>
+                )}
+                <div ref={endRef} />
+              </div>
+              {!legacy && (
+                <div className="sticky bottom-0 bg-gradient-to-t from-[#f7f7f9] via-[#f7f7f9] to-transparent pb-4 pt-6">
+                  <div className="mx-auto max-w-3xl">{composer}<div className="mt-1.5 text-center text-[11px] text-ink-4">{t('cnt.ask_note')}</div></div>
+                </div>
               )}
-            </div>
-          ) : kind === 'chat' ? <ChatBox key={`new-${list?.items.length ?? 0}`} draft={null} mode="free" {...chatProps} onDraft={(d, u) => { onChatDraft(d, u); setView('result') }} /> : <>
-          {kind === 'carousel' && (
-            <div className="rounded-xl border border-line bg-white p-4 sm:p-6">
-              <TemplateGallery value={tpl} onChange={id => { setTpl(id); if (id && slides === 1 && !PHOTO_DESIGNS.includes(parseTemplate(id)!.design)) setSlides(7) }} />
-            </div>
+            </>
           )}
-          <div className="space-y-5 rounded-xl border border-line bg-white p-4 sm:p-6">
-            <div className="flex items-center gap-3 border-b border-line pb-4">
-              {(() => { const K = KINDS.find(x => x.k === kind)!; const I = K.icon; return <>
-                <span className="grid h-9 w-9 shrink-0 place-items-center rounded-lg border border-line text-ink-2"><I className="h-[18px] w-[18px]" /></span>
-                <span className="min-w-0"><span className="block text-[15px] font-semibold tracking-tight text-ink">{t(K.label)}</span><span className="block text-[12.5px] text-ink-3">{t(K.desc)}</span></span>
-              </> })()}
-            </div>
-            {kind === 'review' && (
-              <label className="flex cursor-pointer items-center gap-3 rounded-lg border border-dashed border-ink/15 p-4 transition hover:border-ink/30 hover:bg-soft/40">
-                <span className="grid h-10 w-10 shrink-0 place-items-center rounded-lg border border-line text-ink-2">{reading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Upload className="h-5 w-5" />}</span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-[13.5px] font-medium text-ink">{videoName || t('cnt.video_pick')}</span>
-                  <span className="block text-[12px] text-ink-3">{t('cnt.video_hint')}</span>
-                </span>
-                {!!frames.length && <span className="flex -space-x-3">{frames.slice(0, 4).map((f, i) => <img key={i} src={f} className="h-12 w-9 rounded-md border-2 border-white object-cover" />)}</span>}
-                <input type="file" accept="video/*" className="hidden" onChange={e => { pickVideo(e.target.files?.[0]); e.target.value = '' }} />
-              </label>
-            )}
-            {kind === 'audit' && <p className="rounded-lg border border-line bg-soft/40 px-3 py-2.5 text-[13px] text-ink-2">{t('cnt.audit_hint')}</p>}
-            <div>
-              <label className="flabel">{kind === 'audit' ? t('cnt.audit_focus') : kind === 'review' ? t('cnt.review_notes') : t('cnt.topic')}</label>
-              <textarea className="field resize-y leading-relaxed" rows={kind === 'audit' ? 2 : 4} maxLength={1500} value={topic} onChange={e => setTopic(e.target.value)} placeholder={kind === 'audit' ? t('cnt.audit_ph') : t('cnt.topic_ph')} />
-              {TOPIC_KINDS.includes(kind) && (
-                <div className="mt-2 flex flex-wrap items-center gap-1.5">
-                  <span className="mr-0.5 text-[12px] text-ink-4">{t('cnt.examples')}</span>
-                  {examples.map(k => <button key={k} onClick={() => setTopic(t(k))} className="rounded-md border border-line px-2 py-0.5 text-[12px] text-ink-3 transition hover:border-ink/20 hover:text-ink">{t(k)}</button>)}
-                </div>
-              )}
-            </div>
-
-            {(TOPIC_KINDS.includes(kind) || kind === 'plan') && <div>
-              <div className="flabel">{t('cnt.goal')}</div>
-              <div className="seg sm:max-w-md">
-                {GOALS.map(g => <button key={g} onClick={() => setGoal(g)} className={`seg-btn ${goal === g ? 'seg-on' : ''}`}>{t(`cnt.g.${g}` as TKey)}</button>)}
-              </div>
-            </div>}
-
-            <div className="grid gap-4 sm:grid-cols-3">
-              {TOPIC_KINDS.includes(kind) && <div>
-                <div className="flabel">{t('cnt.product')}</div>
-                <select className="field text-[13px]" value={productId} onChange={e => setProductId(Number(e.target.value))}>
-                  <option value={0}>{t('cnt.product_none')}</option>
-                  {products.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
-                </select>
-              </div>}
-              <div>
-                <div className="flabel">{t('cnt.lang')}</div>
-                <select className="field text-[13px]" value={clang} onChange={e => setClang(e.target.value as Lang)}>
-                  {LANGS.map(l => <option key={l.code} value={l.code}>{l.label}</option>)}
-                </select>
-              </div>
-              {kind === 'carousel' && (
-                <div>
-                  <div className="flabel">{t('cnt.format')}</div>
-                  <div className="seg">{[1, 5, 7, 10].map(n => <button key={n} onClick={() => setSlides(n)} className={`seg-btn px-1 ${slides === n ? 'seg-on' : ''}`}>{n === 1 ? t('cnt.post') : n}</button>)}</div>
-                </div>
-              )}
-              {kind === 'plan' && (
-                <div>
-                  <div className="flabel">{t('cnt.days')}</div>
-                  <div className="seg">{[7, 14, 30].map(n => <button key={n} onClick={() => setDays(n)} className={`seg-btn px-1 ${days === n ? 'seg-on' : ''}`}>{t('cnt.days_n', { n })}</button>)}</div>
-                </div>
-              )}
-              {kind === 'reels' && (
-                <div>
-                  <div className="flabel">{t('cnt.duration')}</div>
-                  <div className="seg">{[15, 30, 60].map(n => <button key={n} onClick={() => setSeconds(n)} className={`seg-btn px-1 ${seconds === n ? 'seg-on' : ''}`}>{n} s</button>)}</div>
-                </div>
-              )}
-            </div>
-
-            {kind === 'carousel' && !tplInfo && (
-              <div className="flex items-center gap-4 rounded-lg border border-line bg-soft/40 p-3">
-                <ImageTile url={media.photo || ''} label={t('cnt.photo')} onChange={u => setMedia({ photo: u })} />
-                <ImageTile url={media.logo || ''} label={t('cnt.logo')} onChange={u => setMedia({ logo: u })} />
-                <p className="min-w-0 flex-1 text-[12.5px] leading-snug text-ink-3">{t('cnt.photo_hint')}</p>
-              </div>
-            )}
-            {kind === 'carousel' && tplInfo && (
-              <div className="flex items-center gap-4 rounded-lg border border-line bg-soft/40 p-3">
-                {PHOTO_DESIGNS.includes(tplInfo.design) && <ImageTile url={media.cut || ''} label={t('cnt.photo')} onChange={pickCut} />}
-                <ImageTile url={media.logo || ''} label={t('cnt.logo')} onChange={u => setMedia({ logo: u })} />
-                <p className="min-w-0 flex-1 text-[12.5px] leading-snug text-ink-3">
-                  {cutting ? <span className="inline-flex items-center gap-1.5 font-medium text-ink"><Loader2 className="h-4 w-4 animate-spin" />{t('cnt.cutting')}</span>
-                    : PHOTO_DESIGNS.includes(tplInfo.design) ? t('cnt.tpl_photo') : t('cnt.photo_hint')}
-                </p>
-              </div>
-            )}
-
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-5">
-              <span className="text-[12px] text-ink-4">{kind === 'carousel' && tplInfo ? t(`cnt.dz.${tplInfo.design}` as TKey) : ''}</span>
-              <Button size="lg" loading={busy} disabled={list ? !list.ai_available || locked || reading || cutting : false} onClick={() => generate()}>
-                {!busy && <Wand2 className="h-4 w-4" />}{busy ? t('cnt.writing') : t('cnt.generate')}
-              </Button>
-            </div>
-          </div>
-
-          </>}
-        </div>
+        </section>
       </div>
 
-      {/* tarix — o'ngdan ochiladigan panel */}
-      {histOpen && <div className="fixed inset-0 z-40 bg-ink/30 backdrop-blur-[2px]" onClick={() => setHistOpen(false)} />}
-      <aside className={`fixed inset-y-0 right-0 z-50 flex w-[360px] max-w-[92vw] flex-col bg-white shadow-2xl transition-transform duration-300 ${histOpen ? 'translate-x-0' : 'translate-x-full'}`}>
-        <div className="flex items-center gap-2 border-b border-line px-4 py-3.5">
-          <History className="h-4 w-4 text-ink-3" />
-          <div className="flex-1 text-[15px] font-bold">{t('cnt.history')}</div>
-          <button onClick={() => setHistOpen(false)} className="rounded-lg p-1.5 text-ink-3 hover:bg-soft"><X className="h-4 w-4" /></button>
-        </div>
-        <div className="scrollbar-thin flex-1 overflow-y-auto p-2">
-          {!list ? <div className="p-6 text-center"><Loader2 className="mx-auto h-4 w-4 animate-spin text-ink-4" /></div>
-            : !list.items.length ? <Empty icon={<Sparkles className="h-6 w-6" />} title={t('cnt.history_empty')} />
-            : (
-              <ul className="space-y-1">
-                {list.items.map(d => {
-                  const Icon = KIcon(d.kind)
-                  return (
-                    <li key={d.id} className={`group flex items-center gap-2 rounded-xl px-2 py-2 ${cur?.id === d.id && view === 'result' ? 'bg-brand-50' : 'hover:bg-soft'}`}>
-                      <button onClick={() => { setCur(d); setKind(d.kind); setView('result'); setHistOpen(false); window.scrollTo({ top: 0, behavior: 'smooth' }) }} className="flex min-w-0 flex-1 items-center gap-2.5 text-left">
-                        <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-soft text-ink-3"><Icon className="h-4 w-4" /></span>
-                        <span className="min-w-0">
-                          <span className="block truncate text-[13px] font-semibold">{d.title}</span>
-                          <span className="block text-[11px] text-ink-4">{t(`cnt.k.${d.kind}` as TKey)} · {timeAgo(d.created_at)}</span>
-                        </span>
-                      </button>
-                      <button onClick={() => remove(d)} title={t('common.delete')} className="rounded-lg p-1 text-ink-4 hover:text-brand-600 sm:opacity-0 sm:group-hover:opacity-100"><Trash2 className="h-3.5 w-3.5" /></button>
-                    </li>
-                  )
-                })}
-              </ul>
-            )}
-        </div>
-      </aside>
+      {/* mobil tarix */}
+      {sideOpen && <div className="fixed inset-0 z-40 bg-ink/30" onClick={() => setSideOpen(false)} />}
+      <aside className={`fixed inset-y-0 left-0 z-50 w-[280px] bg-white p-4 shadow-2xl transition-transform lg:hidden ${sideOpen ? 'translate-x-0' : '-translate-x-full'}`}>{sidebar}</aside>
+
+      <Modal open={tplOpen} onClose={() => setTplOpen(false)} title={t('cnt.templates')}>
+        <TemplateGallery value={tpl} onChange={id => { setTpl(id); setTplOpen(false); if (!text.trim()) setText(t('cnt.p.carousel')); setTimeout(() => taRef.current?.focus(), 30) }} />
+      </Modal>
+      <Modal open={!!editor} onClose={() => setEditor(null)} wide title={editor?.title || ''}>
+        {editor && <CarouselView draft={editor} photo="" onSaved={d => { setEditor(d); setMsgs(ms => ms.map(m => m.draft?.id === d.id ? { ...m, draft: d } : m)); if (legacy?.id === d.id) setLegacy(d) }} />}
+      </Modal>
     </>
   )
+}
+
+function TplMini({ id }: { id: string }) {
+  const { lang } = useI18n()
+  const [src, setSrc] = useState('')
+  useEffect(() => { let on = true; templateThumb(id, lang).then(u => { if (on) setSrc(u) }).catch(() => {}); return () => { on = false } }, [id, lang])
+  return src ? <img src={src} alt="" className="h-8 w-[26px] rounded object-cover" /> : <span className="h-8 w-[26px] rounded bg-soft" />
 }

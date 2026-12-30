@@ -2554,3 +2554,48 @@ def test_content_chat_refine_and_limits(client, monkeypatch):
     assert client.post("/api/content/chat", json={"account_id": acc, "text": "salom"}, headers=H).json()["error"] == "plan_locked"
     assert len(client.get(f"/api/content/{c['draft']['id']}/chat", headers=H).json()["messages"]) == 2
     assert client.delete(f"/api/content/{c['draft']['id']}", headers=H).json()["ok"]
+
+
+def test_content_ask_router(client, monkeypatch):
+    from app import services
+    import app.main as main_mod
+    acc = S["acc"]
+    monkeypatch.setattr(services, "ai_available", lambda db: True)
+    monkeypatch.setattr(main_mod, "content_limit", lambda u: None)
+    monkeypatch.setattr(main_mod, "chat_limit", lambda u: None)
+    calls = []
+
+    def conv(db, system, history, json_mode=True, max_tokens=1200, task="chat", prefer_backup=False):
+        calls.append(system)
+        if "Current JSON" in system:
+            return json.dumps({"reply": "Qisqartirdim", "data": {"title": "H", "hooks": [{"text": "Qisqa"}]}}), None
+        msg = history[-1]["content"]
+        if "hook" in msg:
+            return json.dumps({"intent": "hooks", "topic": "sumkalar", "lang": "uz", "reply": "Hook'lar yozyapman"}), None
+        if "qisqa" in msg:
+            return json.dumps({"intent": "edit", "reply": "ok"}), None
+        return json.dumps({"intent": "chat", "reply": "Ertaga karusel joylang"}), None
+    monkeypatch.setattr(services, "ai_converse", conv)
+    seen = {}
+
+    def gen(db, system, text, **k):
+        seen["system"] = system
+        return json.dumps({"title": "Sumka", "hooks": [{"text": "Birinchi hook"}]}), None
+    monkeypatch.setattr(services, "ai_complete", gen)
+    r = client.post("/api/content/ask", json={"account_id": acc, "text": "sumkalar uchun hook yoz"}, headers=H).json()
+    th = r["thread"]["id"]
+    card = r["messages"][1]
+    assert card["draft"]["kind"] == "hooks" and card["draft"]["data"]["hooks"][0]["text"] == "Birinchi hook"
+    assert card["draft"]["params"]["thread_id"] == th and "Previous result in this conversation: none" in calls[0]
+    import time
+    time.sleep(3.1)
+    r2 = client.post("/api/content/ask", json={"account_id": acc, "thread_id": th, "text": "qisqaroq qil"}, headers=H).json()
+    assert r2["messages"][-1]["changed"] and r2["messages"][-1]["draft"]["data"]["hooks"][0]["text"] == "Qisqa"
+    assert "hooks: Sumka" in calls[1]
+    time.sleep(3.1)
+    r3 = client.post("/api/content/ask", json={"account_id": acc, "thread_id": th, "text": "ertaga nima joylay"}, headers=H).json()
+    assert r3["messages"][-1]["text"] == "Ertaga karusel joylang" and r3["messages"][-1]["draft"] is None
+    # video talab qilinadi, lekin biriktirilmagan
+    monkeypatch.setattr(services, "ai_converse", lambda db, s, h, **k: (json.dumps({"intent": "review", "reply": "x"}), None))
+    r4 = client.post("/api/content/ask", json={"account_id": acc, "text": "videomga baho ber", "lang": "uz"}, headers=H).json()
+    assert "📎" in r4["messages"][-1]["text"]

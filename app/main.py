@@ -2631,8 +2631,9 @@ def _msg_json(m: ContentMessage) -> dict:
         extra = None
     if isinstance(extra, dict):
         return {"id": m.id, "role": m.role, "text": extra.get("reply", ""), "action": extra.get("action"),
-                "changed": bool(extra.get("changed")), "created_at": iso(m.created_at)}
-    return {"id": m.id, "role": m.role, "text": m.text, "action": None, "changed": False, "created_at": iso(m.created_at)}
+                "changed": bool(extra.get("changed")), "draft_id": extra.get("draft_id"), "created_at": iso(m.created_at)}
+    return {"id": m.id, "role": m.role, "text": m.text, "action": None, "changed": False, "draft_id": None,
+            "created_at": iso(m.created_at)}
 
 
 def _chat_guard(db: Session, acc: IGAccount, d: ContentDraft | None, text: str) -> str:
@@ -2667,10 +2668,69 @@ def _chat_history(db: Session, d: ContentDraft) -> list[dict]:
 
 def _chat_messages(db: Session, d: ContentDraft) -> list[dict]:
     rows = db.scalars(select(ContentMessage).where(ContentMessage.draft_id == d.id).order_by(ContentMessage.id)).all()
-    return [_msg_json(m) for m in rows]
+    out = [_msg_json(m) for m in rows]
+    ids = {m["draft_id"] for m in out if m["draft_id"]}
+    drafts = {x.id: x for x in db.scalars(select(ContentDraft).where(ContentDraft.id.in_(ids)))} if ids else {}
+    for m in out:  # chat ichidagi natija kartalari
+        x = drafts.get(m["draft_id"]) if m["draft_id"] else None
+        m["draft"] = _draft_json(x) if x and x.account_id == d.account_id else None
+    return out
+
+
+def _free_chat(db: Session, acc: IGAccount, history: list[dict], lang: str):
+    products = catalog.active_products(db, acc.id)
+    system = content.chat_prompt(lang, (acc.ai_prompt or "").strip()[:1500],
+                                 catalog.catalog_parts(products)[0][:2500], acc.username or "")
+    error = ""
+    for attempt in range(2):
+        out, error = services.ai_converse(db, system, history, json_mode=True, max_tokens=1200, task="chat",
+                                          prefer_backup=bool(attempt))
+        if not out:
+            break
+        try:
+            reply, _, action = content.parse_chat(out)
+            return reply, None, action, ""
+        except (ValueError, TypeError) as e:
+            error = f"bad json: {e}"[:200]
+    return "", None, None, error
+
+
+def _refine_draft(db: Session, d: ContentDraft, history: list[dict], lang: str):
+    """Tayyor natijani chat orqali o'zgartirish. (reply, yangilangan data yoki None, xato). d.data_json yangilanadi."""
+    try:
+        old, params = json.loads(d.data_json or "{}"), json.loads(d.params_json or "{}")
+    except ValueError:
+        old, params = {}, {}
+    cur = {k: v for k, v in old.items() if k != "style"} if d.kind == "carousel" else old
+    system = content.refine_prompt(d.kind, params.get("lang") or lang) + "\n\nCurrent JSON:\n" + \
+        json.dumps(cur, ensure_ascii=False)[:14000]
+    max_tokens = 6000 if d.kind in ("plan", "carousel") else 4096
+    error = ""
+    for attempt in range(2):
+        out, error = services.ai_converse(db, system, history, json_mode=True, max_tokens=max_tokens, task="creative",
+                                          prefer_backup=bool(attempt))
+        if not out:
+            log.warning("content refine (%s) AI error: %s", d.kind, error)
+            break
+        try:
+            reply, data, _ = content.parse_chat(out)
+            if data is not None:
+                n = len(data.get("slides") or [])
+                n = 1 if n == 1 else max(3, min(10, n or int(params.get("slides") or 7)))
+                new = content.normalize(d.kind, data, n, template=params.get("template", ""))
+                if d.kind == "carousel":
+                    new["style"] = old.get("style") or new.get("style")  # rasm, logo, shablon saqlanadi
+                d.data_json = json.dumps(new, ensure_ascii=False)
+                data = new
+            return reply, data, ""
+        except (ValueError, TypeError) as e:
+            error = f"bad json: {e}"[:200]
+            log.warning("content refine (%s) %s; answer starts: %r", d.kind, error, (out or "")[:300])
+    return "", None, error
 
 
 @app.get("/api/content/{draft_id}/chat")
+
 def content_chat_get(draft_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
     d = _owned_draft(db, user, draft_id)
     return {"messages": _chat_messages(db, d)}
@@ -2693,49 +2753,14 @@ def content_chat(body: dict = Body(...), user: User = Depends(current_user), db:
         db.add(d)
         db.flush()
     history = _chat_history(db, d) + [{"role": "user", "content": text}]
-    try:
-        old = json.loads(d.data_json or "{}")
-        params = json.loads(d.params_json or "{}")
-    except ValueError:
-        old, params = {}, {}
     if d.kind == "chat":
-        products = catalog.active_products(db, acc.id)
-        system = content.chat_prompt(lang, (acc.ai_prompt or "").strip()[:1500],
-                                     catalog.catalog_parts(products)[0][:2500], acc.username or "")
-        max_tokens = 1200
-    else:  # natijani tahrirlash: joriy JSON tizim xabarida
-        cur = {k: v for k, v in old.items() if k != "style"} if d.kind == "carousel" else old
-        system = content.refine_prompt(d.kind, params.get("lang") or lang) + "\n\nCurrent JSON:\n" + \
-            json.dumps(cur, ensure_ascii=False)[:14000]
-        max_tokens = 6000 if d.kind in ("plan", "carousel") else 4096
-    reply, data, action, error = "", None, None, ""
-    for attempt in range(2):
-        out, error = services.ai_converse(db, system, history, json_mode=True, max_tokens=max_tokens,
-                                          task="chat" if d.kind == "chat" else "creative", prefer_backup=bool(attempt))
-        if not out:
-            log.warning("content chat (%s) AI error: %s", d.kind, error)
-            break
-        try:
-            reply, data, action = content.parse_chat(out)
-            if data is not None and d.kind != "chat":
-                n = len(data.get("slides") or [])
-                n = 1 if n == 1 else max(3, min(10, n or int(params.get("slides") or 7)))
-                new = content.normalize(d.kind, data, n, template=params.get("template", ""))
-                if d.kind == "carousel":
-                    new["style"] = old.get("style") or new.get("style")  # rasm, logo, shablon saqlanadi
-                data = new
-            break
-        except (ValueError, TypeError) as e:
-            error = f"bad json: {e}"[:200]
-            reply, data, action = "", None, None
-            log.warning("content chat (%s) %s; answer starts: %r", d.kind, error, (out or "")[:300])
+        reply, data, action, error = _free_chat(db, acc, history, lang)
+    else:
+        reply, data, error = _refine_draft(db, d, history, lang)
+        action = None
     if not reply and data is None:
         db.rollback()
         return JSONResponse({"error": "ai_failed", "detail": error or ""}, status_code=400)
-    if d.kind != "chat":
-        action = None
-        if data is not None:
-            d.data_json = json.dumps(data, ensure_ascii=False)
     db.add(ContentMessage(draft_id=d.id, role="user", text=text))
     db.add(ContentMessage(draft_id=d.id, role="assistant",
                           text=json.dumps({"reply": reply, "action": action, "changed": data is not None and d.kind != "chat"},
@@ -2745,7 +2770,111 @@ def content_chat(body: dict = Body(...), user: User = Depends(current_user), db:
             "chat_limit": chat_limit(acc.user)}
 
 
+def _last_result(db: Session, thread: ContentDraft) -> ContentDraft | None:
+    """Suhbatdagi oxirgi natija (tahrir uchun)."""
+    for m in db.scalars(select(ContentMessage).where(ContentMessage.draft_id == thread.id, ContentMessage.role == "assistant")
+                        .order_by(ContentMessage.id.desc()).limit(12)):
+        did = _msg_json(m).get("draft_id")
+        if did:
+            x = db.get(ContentDraft, int(did))
+            if x and x.account_id == thread.account_id:
+                return x
+    return None
+
+
+@app.post("/api/content/ask")
+def content_ask(body: dict = Body(...), user: User = Depends(current_user), db: Session = Depends(get_db)):
+    """ChatGPT uslubidagi yagona kirish: AI xabarni tahlil qiladi, kerak bo'lsa vositani o'zi tanlab natija yaratadi
+    (natija chatda karta bo'lib chiqadi), aks holda oddiy javob beradi yoki oxirgi natijani tahrirlaydi."""
+    acc = owned_account(db, user, int(body.get("account_id") or 0))
+    tid = int(body.get("thread_id") or 0)
+    thread = _owned_draft(db, user, tid) if tid else None
+    if thread is not None and (thread.account_id != acc.id or thread.kind != "chat"):
+        err("not_found", 404)
+    text = _chat_guard(db, acc, thread, body.get("text"))
+    lang = str(body.get("lang") or user.lang)
+    lang = lang if lang in LANGS else "ru"
+    template = content.template_id(body.get("template"))
+    frames = _frames(body.get("frames"))
+    photo, logo = content._img(body.get("photo")), content._img(body.get("logo"))
+    if thread is None:
+        thread = ContentDraft(account_id=acc.id, kind="chat", topic=text[:200], params_json=json.dumps({"lang": lang}),
+                              data_json=json.dumps({"title": text[:80]}, ensure_ascii=False))
+        db.add(thread)
+        db.flush()
+    last = _last_result(db, thread)
+    attached = ", ".join(x for x in (f"carousel template {template}" if template else "",
+                                       f"a video ({len(frames)} frames)" if frames else "",
+                                       "a photo" if photo else "") if x)
+    history = _chat_history(db, thread) + [{"role": "user", "content": text}]
+    products = catalog.active_products(db, acc.id)
+    system = content.route_prompt(lang, (acc.ai_prompt or "").strip()[:1500], catalog.catalog_parts(products)[0][:2500],
+                                  acc.username or "", f"{last.kind}: {_draft_json(last)['title']}" if last else "", attached)
+    route, error = None, ""
+    for attempt in range(2):
+        out, error = services.ai_converse(db, system, history, json_mode=True, max_tokens=1200, task="chat",
+                                          prefer_backup=bool(attempt))
+        if not out:
+            log.warning("content ask route AI error: %s", error)
+            break
+        try:
+            route = content.parse_route(out)
+            break
+        except (ValueError, TypeError) as e:
+            error = f"bad json: {e}"[:200]
+    if route is None:
+        db.rollback()
+        return JSONResponse({"error": "ai_failed", "detail": error or ""}, status_code=400)
+    intent = route["intent"]
+    if frames:
+        intent = "review"
+    elif template and intent != "edit":
+        intent = "carousel"
+    if intent == "edit" and last is None:
+        intent = "chat"
+    reply, draft_id, changed = route["reply"], None, False
+    if intent == "review" and not frames:
+        intent, reply = "chat", content.NEED_VIDEO.get(lang, content.NEED_VIDEO["ru"])
+    if intent == "chat" and not reply:
+        reply = "…"
+    if intent == "edit":
+        r_reply, data, error = _refine_draft(db, last, history, route["lang"] or lang)
+        if not r_reply and data is None:
+            db.rollback()
+            return JSONResponse({"error": "ai_failed", "detail": error or ""}, status_code=400)
+        reply, draft_id, changed = r_reply or reply, last.id, data is not None
+    elif intent != "chat":
+        gen = {"account_id": acc.id, "kind": intent, "topic": route["topic"] or text, "goal": route["goal"],
+               "lang": route["lang"] or lang, "slides": route["slides"], "seconds": route["seconds"], "days": route["days"]}
+        if intent == "carousel":
+            tpl = template or content.DEFAULT_TEMPLATE.get(route["goal"], "sales-neon")
+            if tpl.startswith("face-") and not photo:
+                tpl = content.DEFAULT_TEMPLATE.get(route["goal"], "sales-neon")
+            gen.update(template=tpl, photo=photo, logo=logo)
+        elif intent == "audit":
+            gen["topic"] = route["topic"]
+        elif intent == "review":
+            gen.update(frames=frames, topic=text)
+        res = content_generate(body=gen, user=user, db=db)
+        if isinstance(res, JSONResponse):
+            db.rollback()
+            return res
+        draft_id = res["id"]
+        d = db.get(ContentDraft, draft_id)
+        params = json.loads(d.params_json or "{}")
+        params["thread_id"] = thread.id
+        d.params_json = json.dumps(params)
+    db.add(ContentMessage(draft_id=thread.id, role="user", text=text))
+    db.add(ContentMessage(draft_id=thread.id, role="assistant",
+                          text=json.dumps({"reply": reply, "draft_id": draft_id, "changed": changed, "intent": intent},
+                                          ensure_ascii=False)))
+    db.commit()
+    return {"thread": _draft_json(thread), "messages": _chat_messages(db, thread), "chat_used": _chat_used(db, acc),
+            "chat_limit": chat_limit(acc.user), "used_today": _content_used(db, acc)}
+
+
 @app.delete("/api/content/{draft_id}")
+
 def content_delete(draft_id: int, user: User = Depends(current_user), db: Session = Depends(get_db)):
     d = _owned_draft(db, user, draft_id)
     db.execute(ContentMessage.__table__.delete().where(ContentMessage.draft_id == d.id))

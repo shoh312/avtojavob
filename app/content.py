@@ -307,6 +307,61 @@ Answer with ONE JSON object only:
 {{"reply": "one short sentence in the user's language about what you changed (or the answer)", "data": null or {{...full updated object...}}}}"""
 
 
+ROUTE_INTENTS = ("chat", "hooks", "reels", "carousel", "plan", "audit", "review", "edit")
+DEFAULT_TEMPLATE = {"sell": "sales-neon", "engage": "bold-candy", "expert": "edu-ocean", "story": "story-sunset"}
+NEED_VIDEO = {"uz": "Videoga baho berishim uchun videoni 📎 tugmasi orqali biriktiring.",
+              "ru": "Чтобы разобрать видео, прикрепите его кнопкой 📎.",
+              "tj": "Барои баҳо додан видеоро бо тугмаи 📎 замима кунед.",
+              "en": "Attach the video with the 📎 button and I'll review it."}
+
+
+def route_prompt(lang: str, business: str, catalog: str, username: str, last: str, attached: str) -> str:
+    return f"""You are the brain of an Instagram content assistant inside ChatFlow for one business (@{username or "account"}).
+Read the user's latest message (with the conversation) and decide what to do. Answer with ONE JSON object only:
+{{"intent": "chat|hooks|reels|carousel|plan|audit|review|edit",
+ "topic": "brief for the generator in the user's words (hooks/reels/carousel/plan), else empty",
+ "lang": "uz|ru|tj|en — language the content must be written in: an explicit request wins, else the language of the user's message",
+ "goal": "sell|engage|expert|story",
+ "slides": number 1-10 (carousel only; 1 = single post; default 7),
+ "seconds": 15|30|60 (reels only; default 30),
+ "days": 7|14|30 (plan only; default 30),
+ "reply": "intent chat: your full answer (≤150 words, user's language, practical, short lines or - bullets); other intents: ONE short sentence saying what you are creating"}}
+Intents: hooks = opening lines / hooks; reels = a video or Reels script; carousel = a carousel, slides or an image post;
+plan = a content plan / calendar for days; audit = analyse or check their own profile/account;
+review = evaluate their video (only when a video is attached); edit = change the previous result
+(shorter, translate, replace slide 3, another variant, stronger hook...) — only when a previous result exists;
+chat = advice, questions, ideas, captions, bio texts, explanations, anything else about their Instagram/TikTok content.
+If the request is vague, still pick the most likely tool with sensible defaults — never ask clarifying questions.
+Anything unrelated to this business's content (homework, code, politics, other topics) → intent "chat" with a
+one-sentence polite refusal and an offer of a content idea.
+
+Previous result in this conversation: {last or "none"}
+Attached by the user: {attached or "nothing"}
+Interface language: {LANG_NAME.get(lang, "Russian")}
+
+About the business:
+{business or "(not provided)"}
+
+Products (may be empty):
+{catalog or "(none)"}"""
+
+
+def parse_route(text: str) -> dict:
+    obj = parse_json(text)
+    intent = obj.get("intent") if obj.get("intent") in ROUTE_INTENTS else "chat"
+    def num(k, allowed, default):
+        try:
+            v = int(obj.get(k))
+        except (TypeError, ValueError):
+            return default
+        return v if v in allowed else default
+    return {"intent": intent, "topic": _s(obj.get("topic"), 1500), "reply": _s(obj.get("reply"), 2000),
+            "lang": obj.get("lang") if obj.get("lang") in LANG_NAME else "",
+            "goal": obj.get("goal") if obj.get("goal") in GOALS else "sell",
+            "slides": num("slides", range(1, 11), 7), "seconds": num("seconds", (15, 30, 60), 30),
+            "days": num("days", (7, 14, 30), 30)}
+
+
 def parse_chat(text: str) -> tuple[str, dict | None, dict | None]:
     """Chat javobi: (reply, data, action)."""
     obj = parse_json(text)
