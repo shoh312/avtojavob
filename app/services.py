@@ -263,7 +263,9 @@ def _gemini(db: Session, system: str, history: list[dict], json_mode: bool = Fal
     model = (get_setting(db, "gemini_model") or GEMINI_DEFAULT_MODEL).strip()
     body = {
         "system_instruction": {"parts": [{"text": system.replace(CACHE_BREAK, "\n\n")}]},
-        "contents": [{"role": "model" if m["role"] == "assistant" else "user", "parts": [{"text": m["content"]}]}
+        "contents": [{"role": "model" if m["role"] == "assistant" else "user",
+                      "parts": [*({"inline_data": {"mime_type": "image/jpeg", "data": b}} for b in m.get("images") or []),
+                                {"text": m["content"]}]}
                      for m in history],
         "generationConfig": {"maxOutputTokens": max_tokens, "temperature": 0.4,
                              **({"responseMimeType": "application/json"} if json_mode else {})},
@@ -323,7 +325,12 @@ def _claude(db: Session, system: str, history: list[dict], json_mode: bool = Fal
             blocks.append({"type": "text", "text": dynamic})
     else:  # bir martalik so'rov (kontent, tarjima): kesh yozish 1.25x turadi va hech qachon o'qilmaydi
         blocks = [{"type": "text", "text": stable}]
-    params = {"model": model, "max_tokens": max_tokens, "system": blocks, "messages": history,
+    # rasmlar (videodan olingan kadrlar) — matndan oldin, Claude image bloklari sifatida
+    messages = [{"role": m["role"], "content": [*({"type": "image", "source": {"type": "base64", "media_type": "image/jpeg",
+                                                                                 "data": b}} for b in m["images"]),
+                                                {"type": "text", "text": m["content"]}]}
+                if m.get("images") else {"role": m["role"], "content": m["content"]} for m in history]
+    params = {"model": model, "max_tokens": max_tokens, "system": blocks, "messages": messages,
               "output_config": {"effort": "low" if task == "chat" else "medium"}}
     if model.startswith("claude-haiku-5"):
         # "o'ylash" tokenlari chiqish narxida (eng qimmat qism); chat va kontent uchun aniq ko'rsatmalar yetarli
@@ -433,11 +440,14 @@ def ai_generate(db: Session, business_prompt: str, history: list[dict], leads: s
 
 
 def ai_complete(db: Session, system: str, user_text: str, json_mode: bool = False,
-                max_tokens: int = 8000, task: str = "chat", prefer_backup: bool = False) -> tuple[str | None, str | None]:
-    """Bir martalik so'rov. task="creative" — AI kontent va ssenariy yaratish (sifatliroq model)."""
+                max_tokens: int = 8000, task: str = "chat", prefer_backup: bool = False,
+                images: list[str] | None = None) -> tuple[str | None, str | None]:
+    """Bir martalik so'rov. task="creative" — AI kontent va ssenariy yaratish (sifatliroq model).
+    images — base64 JPEG ro'yxati (masalan, videodan olingan kadrlar)."""
     if not ai_available(db):
         return None, "not configured"
-    return _ai_call(db, system, [{"role": "user", "content": user_text}], json_mode=json_mode, max_tokens=max_tokens,
+    msg = {"role": "user", "content": user_text, **({"images": images} if images else {})}
+    return _ai_call(db, system, [msg], json_mode=json_mode, max_tokens=max_tokens,
                     task=task, prefer_backup=prefer_backup)
 
 

@@ -145,6 +145,26 @@ def get_me(token: str) -> dict:
     }))
 
 
+def get_profile(token: str) -> dict:
+    """Audit uchun profil. biography/website ba'zi akkauntlarda berilmasa — ularsiz qayta so'raymiz."""
+    base = "id,username,name,followers_count,follows_count,media_count"
+    try:
+        return _json(_client.get(_graph("me"), params={"fields": base + ",biography,website", "access_token": token}))
+    except IGTokenError:
+        raise
+    except Exception:  # noqa: BLE001
+        return _json(_client.get(_graph("me"), params={"fields": base, "access_token": token}))
+
+
+def list_media_stats(token: str, limit: int = 25) -> list[dict]:
+    """Postlar + layk/komment soni (audit uchun)."""
+    data = _json(_client.get(_graph("me/media"), params={
+        "fields": "id,caption,media_type,media_product_type,timestamp,like_count,comments_count,permalink",
+        "limit": limit, "access_token": token,
+    }))
+    return data.get("data", [])
+
+
 def subscribe_webhooks(token: str) -> None:
     _json(_client.post(_graph("me/subscribed_apps"), params={
         "subscribed_fields": "comments,messages,messaging_postbacks",

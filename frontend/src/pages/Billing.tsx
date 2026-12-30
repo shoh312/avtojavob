@@ -10,6 +10,7 @@ import { PlanBadge, planStatus, telegramAppLink, telegramLink } from '../compone
 const FEATURES: Record<PlanKey, TKey[]> = {
   trial: ['bill.accounts1', 'bill.f_flows', 'bill.f_all', 'bill.f_contacts'],
   pro: ['bill.accounts1', 'bill.f_flows', 'bill.f_all', 'bill.f_contacts', 'bill.f_stats'],
+  creator: ['bill.accounts1', 'bill.f_flows', 'bill.f_all', 'bill.f_contacts', 'bill.f_stats'],
   business: ['bill.accounts3', 'bill.f_flows', 'bill.f_all', 'bill.f_contacts', 'bill.f_stats', 'bill.f_priority'],
 }
 
@@ -62,10 +63,10 @@ export default function Billing() {
         )}
       </div>
 
-      {promoActive() && <div className="mx-auto mb-4 max-w-4xl rounded-2xl bg-brand-600 px-5 py-3 text-center text-[14.5px] font-bold text-white">{promoLabel(lang)}</div>}
-      <div className="mx-auto grid max-w-4xl gap-4 md:grid-cols-2">
+      {promoActive() && <div className="mx-auto mb-4 max-w-6xl rounded-2xl bg-brand-600 px-5 py-3 text-center text-[14.5px] font-bold text-white">{promoLabel(lang)}</div>}
+      <div className="mx-auto grid max-w-6xl gap-4 md:grid-cols-3">
         {data.plans.filter(p => p.key !== 'trial').map(p => {
-          const popular = p.key === 'pro'
+          const popular = p.key === 'creator'
           const isCurrent = (cur.plan === p.key || (p.key === 'pro' && cur.plan === 'trial')) && cur.active
           return (
             <div key={p.key} className={`relative flex flex-col rounded-3xl border p-6 ${p.key === 'business' ? 'border-ink bg-ink text-white' : popular ? 'border-brand-500 bg-white shadow-[0_20px_50px_-24px_rgba(229,22,31,.45)]' : 'border-line bg-white'}`}>
@@ -83,7 +84,7 @@ export default function Billing() {
               </div>
               {p.key === 'pro' && <p className="mt-2 flex items-center gap-1.5 text-[13px] font-medium text-emerald-700"><Gift className="h-4 w-4" />{cur.plan === 'trial' && cur.active ? t('banner.trial', { n: cur.days_left }) : t('bill.trial_d', { n: data.trial_days })}</p>}
               <ul className="mt-6 flex-1 space-y-3">
-                {[...FEATURES[p.key].map(f => t(f)), t('bill.f_ai', { n: p.ai_replies }), t('bill.f_products', { n: p.products }), t('bill.f_content', { n: p.content_daily })].map(f => (
+                {[...FEATURES[p.key].map(f => t(f)), t('bill.f_ai', { n: p.ai_replies }), t('bill.f_products', { n: p.products }), (p.content_daily ? t('bill.f_content', { n: p.content_daily }) : t('bill.f_nocontent'))].map(f => (
                   <li key={f} className="flex items-start gap-2.5 text-[14px]">
                     <Check className={`mt-0.5 h-4 w-4 shrink-0 ${p.key === 'business' ? 'text-brand-400' : 'text-brand-600'}`} />{f}
                   </li>

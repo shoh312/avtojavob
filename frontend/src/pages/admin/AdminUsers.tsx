@@ -6,7 +6,7 @@ import { Avatar, Button, Empty, Modal, PageHeader, Spinner, useToast } from '../
 import { PlanBadge } from '../../components/Plan'
 import { fmtNum } from '../../components/charts'
 
-const PRICES: Record<PlanKey, number> = { trial: 0, pro: 199, business: 499 }
+const PRICES: Record<PlanKey, number> = { trial: 0, pro: 199, creator: 299, business: 499 }
 
 function UserModal({ id, onClose, onChanged }: { id: number; onClose: () => void; onChanged: () => void }) {
   const [del, setDel] = useState(false)
@@ -66,7 +66,7 @@ function UserModal({ id, onClose, onChanged }: { id: number; onClose: () => void
             <div className="rounded-2xl border border-line p-4">
               <div className="mb-3 text-[14px] font-bold">{t('adm.grant')}</div>
               <div className="grid grid-cols-3 gap-2">
-                {(['trial', 'pro', 'business'] as PlanKey[]).map(p => (
+                {(['trial', 'pro', 'creator', 'business'] as PlanKey[]).map(p => (
                   <button key={p} type="button" onClick={() => setForm({ ...form, plan: p, amount: PRICES[p] * Math.max(1, Math.round(form.days / 30)) })}
                     className={`rounded-xl border px-2 py-2 text-[13px] font-semibold ${form.plan === p ? 'border-brand-500 bg-brand-50 text-brand-700' : 'border-line hover:bg-soft'}`}>
                     {t(`plan.${p}` as TKey)}
@@ -188,7 +188,7 @@ export default function AdminUsers() {
         </div>
         <select className="input sm:w-52" value={status} onChange={e => { setStatus(e.target.value); setPage(1) }}>
           <option value="">{t('adm.all')}</option>
-          {(['trial', 'pro', 'business', 'expired', 'blocked'] as const).map(s => <option key={s} value={s}>{t(`plan.${s}`)}</option>)}
+          {(['trial', 'pro', 'creator', 'business', 'expired', 'blocked'] as const).map(s => <option key={s} value={s}>{t(`plan.${s}`)}</option>)}
         </select>
       </div>
       {!data ? <Spinner /> : data.items.length === 0 ? <Empty icon={<Users className="h-6 w-6" />} title={t('common.empty')} /> : (

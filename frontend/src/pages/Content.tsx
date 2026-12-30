@@ -1,5 +1,6 @@
 import { createElement, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
-import { Check, ChevronLeft, ChevronRight, Clapperboard, Upload, Copy, Download, Film, GalleryHorizontalEnd, Lightbulb, Loader2, Palette, PenLine, Plus, Sparkles, Trash2, Wand2, X } from 'lucide-react'
+import { CalendarDays, Check, ChevronLeft, ChevronRight, Clapperboard, Upload, Copy, Download, Film, GalleryHorizontalEnd, Lightbulb, Loader2, Lock, Palette, PenLine, Plus, ScanSearch, Sparkles, Trash2, Video, Wand2, X } from 'lucide-react'
+import { Link } from 'react-router-dom'
 import { api, ApiError } from '../api'
 import { useAuth } from '../auth'
 import { LANGS, useI18n, useTimeAgo, type Lang, type TKey } from '../i18n'
@@ -9,7 +10,7 @@ import { uploadImage } from './Products'
 import { DEFAULT_STYLE, EDIT_FONTS, EDIT_LAYOUTS, EDIT_PALETTES, FONTS, ICON_NAMES, PALETTES, PHOTO_LAYOUTS, H, W, drawSlide, layoutOf, loadFonts, loadImage, type Badge, type Slide, type Style } from './carousel'
 import { ICONS } from './icons'
 
-type Kind = 'hooks' | 'reels' | 'carousel'
+type Kind = 'hooks' | 'reels' | 'carousel' | 'plan' | 'audit' | 'review'
 type Goal = 'sell' | 'engage' | 'expert' | 'story'
 type Hook = { text: string; type: string; why: string }
 type Scene = { time: string; visual: string; voice: string; text: string }
@@ -19,15 +20,27 @@ type Data = {
   duration?: string; scenes?: Scene[]; cta?: string; tips?: string[]
   slides?: Slide[]; style?: Style
   caption?: string; hashtags?: string[]
+  // kontent reja
+  strategy?: string; days?: { day: number; format: string; purpose: string; topic: string; hook: string; cta: string }[]
+  // audit va videoga baho
+  score?: number | null; summary?: string
+  stats?: { avg_likes: number | null; avg_comments: number | null; engagement: string; posts_per_week: number | null }
+  strengths?: string[]; issues?: { problem: string; fix: string; priority: string }[]; bio?: string[]
+  best?: { post: string; why: string }[]; next_steps?: string[]
+  parts?: { name: string; score: number | null; comment: string }[]; improvements?: string[]; script?: Scene[]
 }
-type Draft = { id: number; kind: Kind; topic: string; title: string; created_at: string; data: Data; params: { goal?: Goal; lang?: Lang; slides?: number; seconds?: number; product_id?: number | null } }
+type Draft = { id: number; kind: Kind; topic: string; title: string; created_at: string; data: Data; params: { goal?: Goal; lang?: Lang; slides?: number; seconds?: number; days?: number; product_id?: number | null } }
 type ListResp = { items: Draft[]; used_today: number; daily_limit: number | null; ai_available: boolean }
 
 const KINDS: { k: Kind; icon: typeof Film; label: TKey; desc: TKey }[] = [
   { k: 'hooks', icon: Lightbulb, label: 'cnt.k.hooks', desc: 'cnt.k.hooks_d' },
   { k: 'reels', icon: Clapperboard, label: 'cnt.k.reels', desc: 'cnt.k.reels_d' },
   { k: 'carousel', icon: GalleryHorizontalEnd, label: 'cnt.k.carousel', desc: 'cnt.k.carousel_d' },
+  { k: 'plan', icon: CalendarDays, label: 'cnt.k.plan', desc: 'cnt.k.plan_d' },
+  { k: 'audit', icon: ScanSearch, label: 'cnt.k.audit', desc: 'cnt.k.audit_d' },
+  { k: 'review', icon: Video, label: 'cnt.k.review', desc: 'cnt.k.review_d' },
 ]
+const TOPIC_KINDS: Kind[] = ['hooks', 'reels', 'carousel']
 const GOALS: Goal[] = ['sell', 'engage', 'expert', 'story']
 
 // ---------------------------------------------------------------- nusxalash
@@ -166,6 +179,204 @@ function ReelsView({ d }: { d: Data }) {
       <Caption d={d} />
     </div>
   )
+}
+
+
+// ---------------------------------------------------------------- kontent reja
+
+const FORMAT_STYLE: Record<string, string> = {
+  reels: 'bg-brand-50 text-brand-700', carousel: 'bg-violet-50 text-violet-700', stories: 'bg-amber-50 text-amber-800', post: 'bg-sky-50 text-sky-700',
+}
+const PURPOSE_STYLE: Record<string, string> = { reach: 'text-sky-700', trust: 'text-emerald-700', sales: 'text-brand-700' }
+
+function planText(d: Data, t: (k: TKey) => string) {
+  const lines = [d.title, '', d.strategy || '', '']
+  for (const x of d.days || []) {
+    lines.push(`${x.day}. [${t(`cnt.f.${x.format}` as TKey)} · ${t(`cnt.p.${x.purpose}` as TKey)}] ${x.topic}`)
+    if (x.hook) lines.push(`   HOOK: ${x.hook}`)
+    if (x.cta) lines.push(`   CTA: ${x.cta}`)
+  }
+  return lines.join('\n')
+}
+
+function PlanView({ d, onScript }: { d: Data; onScript: (topic: string) => void }) {
+  const { t } = useI18n()
+  return (
+    <div className="space-y-3">
+      {d.strategy && (
+        <section className="card p-4">
+          <div className="mb-1.5 flex items-center justify-between">
+            <div className="text-[13px] font-bold">{t('cnt.strategy')}</div>
+            <CopyBtn text={planText(d, t)} label={t('cnt.copy_all')} />
+          </div>
+          <p className="text-[13.5px] leading-relaxed text-ink-2">{d.strategy}</p>
+        </section>
+      )}
+      <ol className="space-y-2">
+        {(d.days || []).map(x => (
+          <li key={x.day} className="card flex items-start gap-3 p-3.5">
+            <span className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-ink text-[13px] font-bold text-white">{x.day}</span>
+            <div className="min-w-0 flex-1">
+              <div className="mb-1 flex flex-wrap items-center gap-1.5 text-[11.5px] font-semibold">
+                <span className={`chip py-0.5 text-[11px] ${FORMAT_STYLE[x.format] || 'bg-soft'}`}>{t(`cnt.f.${x.format}` as TKey)}</span>
+                <span className={PURPOSE_STYLE[x.purpose] || 'text-ink-3'}>{t(`cnt.p.${x.purpose}` as TKey)}</span>
+              </div>
+              <div className="text-[14.5px] font-semibold leading-snug">{x.topic}</div>
+              {x.hook && <div className="mt-1 text-[13px] text-ink-2">🎣 {x.hook}</div>}
+              {x.cta && <div className="mt-0.5 text-[12.5px] text-ink-3">→ {x.cta}</div>}
+            </div>
+            {x.format === 'reels' && (
+              <button onClick={() => onScript(`${x.topic}. ${x.hook}`)} className="inline-flex shrink-0 items-center gap-1 rounded-lg px-2 py-1 text-[12px] font-semibold text-brand-600 hover:bg-brand-50">
+                <Clapperboard className="h-3.5 w-3.5" />{t('cnt.to_script')}
+              </button>
+            )}
+          </li>
+        ))}
+      </ol>
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------- baho doirasi
+
+function ScoreRing({ score, max = 100 }: { score?: number | null; max?: number }) {
+  const v = Math.max(0, Math.min(1, (score ?? 0) / max))
+  const color = v >= .75 ? '#16a34a' : v >= .5 ? '#d97706' : '#e5161f'
+  const r = 34, c = 2 * Math.PI * r
+  return (
+    <div className="relative grid h-24 w-24 shrink-0 place-items-center">
+      <svg viewBox="0 0 80 80" className="absolute inset-0 -rotate-90">
+        <circle cx="40" cy="40" r={r} fill="none" stroke="#eee" strokeWidth="8" />
+        <circle cx="40" cy="40" r={r} fill="none" stroke={color} strokeWidth="8" strokeLinecap="round" strokeDasharray={`${c * v} ${c}`} />
+      </svg>
+      <span className="text-[24px] font-black tabular-nums" style={{ color }}>{score ?? '–'}</span>
+    </div>
+  )
+}
+
+function Bullets({ title, items, tone = '' }: { title: string; items?: string[]; tone?: 'pos' | '' }) {
+  if (!items?.length) return null
+  return (
+    <section className="card p-4">
+      <div className="mb-2 text-[13px] font-bold">{title}</div>
+      <ul className="space-y-1.5 text-[13.5px] leading-snug text-ink-2">
+        {items.map((x, i) => (
+          <li key={i} className="flex gap-2">
+            {tone === 'pos' ? <Check className="mt-0.5 h-4 w-4 shrink-0 text-emerald-600" /> : <span className="mt-0.5 grid h-5 w-5 shrink-0 place-items-center rounded-full bg-soft text-[11px] font-bold">{i + 1}</span>}
+            <span>{x}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+const PRIORITY_STYLE: Record<string, string> = { high: 'bg-brand-50 text-brand-700', medium: 'bg-amber-50 text-amber-800', low: 'bg-soft text-ink-3' }
+
+function AuditView({ d }: { d: Data }) {
+  const { t } = useI18n()
+  const st = d.stats
+  const tiles: [TKey, string | number | null | undefined][] = st ? [['cnt.st.likes', st.avg_likes], ['cnt.st.comments', st.avg_comments], ['cnt.st.er', st.engagement], ['cnt.st.ppw', st.posts_per_week]] : []
+  return (
+    <div className="space-y-3">
+      <section className="card flex items-center gap-4 p-4">
+        <ScoreRing score={d.score} />
+        <p className="text-[13.5px] leading-relaxed text-ink-2">{d.summary}</p>
+      </section>
+      {!!tiles.length && (
+        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          {tiles.map(([k, v]) => <div key={k} className="card p-3"><div className="text-[11.5px] text-ink-3">{t(k)}</div><div className="text-[20px] font-bold tabular-nums">{v === null || v === undefined || v === '' ? '–' : v}</div></div>)}
+        </div>
+      )}
+      {!!d.issues?.length && (
+        <section className="card p-4">
+          <div className="mb-2 text-[13px] font-bold">{t('cnt.issues')}</div>
+          <ul className="space-y-2.5">
+            {d.issues.map((x, i) => (
+              <li key={i} className="rounded-xl border border-line p-3">
+                <div className="flex items-start gap-2">
+                  <span className={`chip shrink-0 py-0.5 text-[11px] ${PRIORITY_STYLE[x.priority] || ''}`}>{t(`cnt.pr.${x.priority}` as TKey)}</span>
+                  <span className="text-[14px] font-semibold leading-snug">{x.problem}</span>
+                </div>
+                {x.fix && <div className="mt-1.5 text-[13px] text-ink-2">→ {x.fix}</div>}
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+      <Bullets title={t('cnt.strengths')} items={d.strengths} tone="pos" />
+      {!!d.bio?.length && (
+        <section className="card p-4">
+          <div className="mb-2 text-[13px] font-bold">{t('cnt.bio')}</div>
+          <div className="space-y-2">{d.bio.map((b, i) => <div key={i} className="flex items-start gap-2 rounded-xl bg-soft/70 p-3"><p className="min-w-0 flex-1 whitespace-pre-wrap text-[13.5px]">{b}</p><CopyBtn text={b} /></div>)}</div>
+        </section>
+      )}
+      {!!d.best?.length && <Bullets title={t('cnt.best')} items={d.best.map(x => `${x.post} — ${x.why}`)} tone="pos" />}
+      <Bullets title={t('cnt.next')} items={d.next_steps} />
+    </div>
+  )
+}
+
+function ReviewView({ d }: { d: Data }) {
+  const { t } = useI18n()
+  return (
+    <div className="space-y-3">
+      <section className="card flex items-center gap-4 p-4">
+        <ScoreRing score={d.score} />
+        <p className="text-[13.5px] leading-relaxed text-ink-2">{d.summary}</p>
+      </section>
+      {!!d.parts?.length && (
+        <section className="card space-y-3 p-4">
+          {d.parts.map((x, i) => {
+            const v = Math.max(0, Math.min(10, x.score ?? 0))
+            return (
+              <div key={i}>
+                <div className="mb-1 flex items-center justify-between text-[13px]"><b>{x.name}</b><span className="font-bold tabular-nums">{x.score ?? '–'}/10</span></div>
+                <div className="h-2 overflow-hidden rounded-full bg-soft"><div className={`h-full rounded-full ${v >= 7.5 ? 'bg-emerald-500' : v >= 5 ? 'bg-amber-500' : 'bg-brand-600'}`} style={{ width: `${v * 10}%` }} /></div>
+                {x.comment && <p className="mt-1 text-[12.5px] leading-snug text-ink-3">{x.comment}</p>}
+              </div>
+            )
+          })}
+        </section>
+      )}
+      <Bullets title={t('cnt.improve')} items={d.improvements} />
+      {!!d.hooks?.length && (
+        <section className="card p-4">
+          <div className="mb-2 text-[13px] font-bold">{t('cnt.better_hooks')}</div>
+          <div className="space-y-1.5">{d.hooks.map((h, i) => <div key={i} className="flex items-start gap-2 rounded-xl border border-line px-3 py-2"><span className="min-w-0 flex-1 text-[14px] font-semibold">{hookText(h)}</span><CopyBtn text={hookText(h)} /></div>)}</div>
+        </section>
+      )}
+      {!!d.script?.length && <ReelsView d={{ title: d.title, scenes: d.script, hooks: [] }} />}
+      <Caption d={d} />
+    </div>
+  )
+}
+
+// ---------------------------------------------------------------- videodan kadrlar (video serverga yuklanmaydi)
+
+async function videoFrames(file: File): Promise<string[]> {
+  const url = URL.createObjectURL(file)
+  const v = document.createElement('video')
+  v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = url
+  try {
+    await new Promise<void>((res, rej) => { v.onloadeddata = () => res(); v.onerror = () => rej(new Error('bad video')); setTimeout(() => rej(new Error('timeout')), 15000) })
+    const dur = Math.min(v.duration || 0, 180)
+    if (!dur || !v.videoWidth) throw new Error('bad video')
+    // hook muhim: boshidan 3 ta kadr, qolgani butun video bo'ylab
+    const times = [0.2, Math.min(1.2, dur * .1), Math.min(2.5, dur * .2)]
+    for (let i = 1; i <= 5; i++) times.push(Math.min(dur - 0.1, 3 + (dur - 3) * i / 5))
+    const scale = Math.min(1, 640 / Math.max(v.videoWidth, v.videoHeight))
+    const cv = document.createElement('canvas')
+    cv.width = Math.round(v.videoWidth * scale); cv.height = Math.round(v.videoHeight * scale)
+    const ctx = cv.getContext('2d')!
+    const out: string[] = []
+    for (const tt of times) {
+      await new Promise<void>(res => { v.onseeked = () => res(); v.currentTime = Math.max(0, tt) })
+      ctx.drawImage(v, 0, 0, cv.width, cv.height)
+      out.push(cv.toDataURL('image/jpeg', 0.72))
+    }
+    return out
+  } finally { URL.revokeObjectURL(url) }
 }
 
 // ---------------------------------------------------------------- karusel / post (canvas → PNG, dizaynni AI tanlaydi)
@@ -488,6 +699,10 @@ export default function Content() {
   const [slides, setSlides] = useState(7)
   const [seconds, setSeconds] = useState(30)
   const [productId, setProductId] = useState(0)
+  const [days, setDays] = useState(30)
+  const [frames, setFrames] = useState<string[]>([])
+  const [videoName, setVideoName] = useState('')
+  const [reading, setReading] = useState(false)
   const mediaKey = `cf_media_${account?.id || 0}`
   const [media, setMediaState] = useState<{ photo?: string; logo?: string }>({})
   useEffect(() => { try { setMediaState(JSON.parse(localStorage.getItem(mediaKey) || '{}')) } catch { setMediaState({}) } }, [mediaKey])
@@ -516,11 +731,12 @@ export default function Content() {
 
   const generate = async (over?: { kind?: Kind; topic?: string }) => {
     const k = over?.kind ?? kind, tp = (over?.topic ?? topic).trim()
-    if (!tp && !productId) { toast(t('cnt.need_topic')); return }
+    if (TOPIC_KINDS.includes(k) && !tp && !productId) { toast(t('cnt.need_topic')); return }
+    if (k === 'review' && frames.length < 2) { toast(t('cnt.need_video'), 'error'); return }
     if (k === 'carousel' && (!media.photo || !media.logo)) { toast(t('cnt.need_media'), 'error'); return }
     setBusy(true)
     try {
-      const d = await api.post<Draft>('/api/content/generate', { account_id: account.id, kind: k, topic: tp, goal, lang: clang, slides, seconds, product_id: productId || null, photo: media.photo || '', logo: media.logo || '' })
+      const d = await api.post<Draft>('/api/content/generate', { account_id: account.id, kind: k, topic: tp, goal, lang: clang, slides, seconds, days, product_id: TOPIC_KINDS.includes(k) ? productId || null : null, photo: media.photo || '', logo: media.logo || '', frames: k === 'review' ? frames : undefined })
       setCur(d)
       load()
       setTimeout(() => resultRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50)
@@ -528,6 +744,7 @@ export default function Content() {
       const code = e instanceof ApiError ? e.code : ''
       const detail = e instanceof ApiError && e.detail ? `: ${e.detail}` : ''
       toast(code === 'need_media' ? t('cnt.need_media') : code === 'daily_limit' ? t('cnt.limit') : code === 'ai_unavailable' ? t('int.ai.unavailable')
+        : code === 'plan_locked' ? t('cnt.locked') : code === 'need_frames' ? t('cnt.need_video') : code === 'ig_error' ? t('cnt.ig_error')
         : code === 'ai_failed' ? `${t('cnt.failed')}${detail}` : `${t('common.error')} (${code || 'network'})`)
     } finally { setBusy(false) }
   }
@@ -542,12 +759,26 @@ export default function Content() {
     generate({ kind: 'reels', topic: hook })
   }
   const examples: TKey[] = ['cnt.ex1', 'cnt.ex2', 'cnt.ex3']
+  const locked = list?.daily_limit === 0
+  const pickVideo = async (f?: File) => {
+    if (!f) return
+    setReading(true)
+    try { setFrames(await videoFrames(f)); setVideoName(f.name) }
+    catch { setFrames([]); setVideoName(''); toast(t('cnt.video_bad'), 'error') }
+    finally { setReading(false) }
+  }
   const KIcon = (k: Kind) => KINDS.find(x => x.k === k)!.icon
 
   return (
     <>
       <PageHeader title={t('cnt.title')} sub={t('cnt.sub')} />
       {list && !list.ai_available && <div className="mb-4 rounded-2xl bg-amber-50 px-4 py-3 text-[13px] text-amber-800">{t('int.ai.unavailable')}</div>}
+      {locked && (
+        <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl bg-ink px-4 py-3 text-[13.5px] text-white">
+          <Lock className="h-4 w-4 shrink-0 text-brand-400" /><span className="min-w-0 flex-1">{t('cnt.locked')}</span>
+          <Link to="/app/billing" className="rounded-lg bg-white px-3 py-1.5 text-[13px] font-semibold text-ink hover:bg-white/90">{t('cnt.locked_btn')}</Link>
+        </div>
+      )}
 
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0 space-y-5">
@@ -564,15 +795,29 @@ export default function Content() {
           </div>
 
           <div className="card space-y-4 p-4 sm:p-5">
+            {kind === 'review' && (
+              <label className="flex cursor-pointer items-center gap-3 rounded-xl border-2 border-dashed border-line p-4 hover:bg-soft/60">
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand-50 text-brand-600">{reading ? <Loader2 className="h-5 w-5 animate-spin" /> : <Upload className="h-5 w-5" />}</span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[14px] font-bold">{videoName || t('cnt.video_pick')}</span>
+                  <span className="block text-[12px] text-ink-3">{t('cnt.video_hint')}</span>
+                </span>
+                {!!frames.length && <span className="flex -space-x-3">{frames.slice(0, 4).map((f, i) => <img key={i} src={f} className="h-12 w-9 rounded-md border-2 border-white object-cover" />)}</span>}
+                <input type="file" accept="video/*" className="hidden" onChange={e => { pickVideo(e.target.files?.[0]); e.target.value = '' }} />
+              </label>
+            )}
+            {kind === 'audit' && <p className="rounded-xl bg-soft/70 px-3 py-2.5 text-[13px] text-ink-2">{t('cnt.audit_hint')}</p>}
             <div>
-              <label className="mb-1.5 block text-[13px] font-bold">{t('cnt.topic')}</label>
-              <textarea className="input resize-y text-[14px]" rows={3} maxLength={1500} value={topic} onChange={e => setTopic(e.target.value)} placeholder={t('cnt.topic_ph')} />
-              <div className="mt-2 flex flex-wrap gap-1.5">
-                {examples.map(k => <button key={k} onClick={() => setTopic(t(k))} className="rounded-full bg-soft px-2.5 py-1 text-[12px] text-ink-2 hover:bg-[#e9e9ee]">{t(k)}</button>)}
-              </div>
+              <label className="mb-1.5 block text-[13px] font-bold">{kind === 'audit' ? t('cnt.audit_focus') : kind === 'review' ? t('cnt.review_notes') : t('cnt.topic')}</label>
+              <textarea className="input resize-y text-[14px]" rows={kind === 'audit' ? 2 : 3} maxLength={1500} value={topic} onChange={e => setTopic(e.target.value)} placeholder={kind === 'audit' ? t('cnt.audit_ph') : t('cnt.topic_ph')} />
+              {TOPIC_KINDS.includes(kind) && (
+                <div className="mt-2 flex flex-wrap gap-1.5">
+                  {examples.map(k => <button key={k} onClick={() => setTopic(t(k))} className="rounded-full bg-soft px-2.5 py-1 text-[12px] text-ink-2 hover:bg-[#e9e9ee]">{t(k)}</button>)}
+                </div>
+              )}
             </div>
 
-            <div>
+            {(TOPIC_KINDS.includes(kind) || kind === 'plan') && <div>
               <div className="mb-1.5 text-[13px] font-bold">{t('cnt.goal')}</div>
               <div className="flex flex-wrap gap-1.5">
                 {GOALS.map(g => (
@@ -580,16 +825,16 @@ export default function Content() {
                     className={`rounded-lg border px-3 py-1.5 text-[12.5px] font-semibold ${goal === g ? 'border-brand-300 bg-brand-50 text-brand-700' : 'border-line hover:bg-soft'}`}>{t(`cnt.g.${g}` as TKey)}</button>
                 ))}
               </div>
-            </div>
+            </div>}
 
             <div className="grid gap-4 sm:grid-cols-3">
-              <div>
+              {TOPIC_KINDS.includes(kind) && <div>
                 <div className="mb-1.5 text-[13px] font-bold">{t('cnt.product')}</div>
                 <select className="input text-[13px]" value={productId} onChange={e => setProductId(Number(e.target.value))}>
                   <option value={0}>{t('cnt.product_none')}</option>
                   {products.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
                 </select>
-              </div>
+              </div>}
               <div>
                 <div className="mb-1.5 text-[13px] font-bold">{t('cnt.lang')}</div>
                 <select className="input text-[13px]" value={clang} onChange={e => setClang(e.target.value as Lang)}>
@@ -600,6 +845,12 @@ export default function Content() {
                 <div>
                   <div className="mb-1.5 text-[13px] font-bold">{t('cnt.format')}</div>
                   <div className="flex gap-1.5">{[1, 5, 7, 10].map(n => <button key={n} onClick={() => setSlides(n)} className={`flex-1 rounded-lg border py-2 text-[13px] font-semibold ${slides === n ? 'border-brand-300 bg-brand-50 text-brand-700' : 'border-line hover:bg-soft'}`}>{n === 1 ? t('cnt.post') : n}</button>)}</div>
+                </div>
+              )}
+              {kind === 'plan' && (
+                <div>
+                  <div className="mb-1.5 text-[13px] font-bold">{t('cnt.days')}</div>
+                  <div className="flex gap-1.5">{[7, 14, 30].map(n => <button key={n} onClick={() => setDays(n)} className={`flex-1 rounded-lg border py-2 text-[13px] font-semibold ${days === n ? 'border-brand-300 bg-brand-50 text-brand-700' : 'border-line hover:bg-soft'}`}>{t('cnt.days_n', { n })}</button>)}</div>
                 </div>
               )}
               {kind === 'reels' && (
@@ -620,7 +871,7 @@ export default function Content() {
 
             <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
               <span className="text-[12px] text-ink-4">{list ? t('cnt.used', { n: list.used_today, max: list.daily_limit ?? '∞' }) : ''}</span>
-              <Button size="lg" loading={busy} disabled={list ? !list.ai_available : false} onClick={() => generate()}>
+              <Button size="lg" loading={busy} disabled={list ? !list.ai_available || locked || reading : false} onClick={() => generate()}>
                 {!busy && <Wand2 className="h-4 w-4" />}{busy ? t('cnt.writing') : t('cnt.generate')}
               </Button>
             </div>
@@ -637,6 +888,9 @@ export default function Content() {
                 </div>
                 {cur.kind === 'hooks' && <HooksView d={cur.data} onScript={toScript} />}
                 {cur.kind === 'reels' && <ReelsView d={cur.data} />}
+                {cur.kind === 'plan' && <PlanView d={cur.data} onScript={toScript} />}
+                {cur.kind === 'audit' && <AuditView d={cur.data} />}
+                {cur.kind === 'review' && <ReviewView d={cur.data} />}
                 {cur.kind === 'carousel' && <CarouselView draft={cur} photo={products.find(p => p.id === cur.params.product_id)?.image_url || ''} onSaved={d => { setCur(d); load() }} />}
               </div>
             )}

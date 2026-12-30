@@ -57,6 +57,7 @@ const TX = {
     price_t: 'Простые тарифы', price_d: '14 дней бесплатно на любом тарифе. Карта не нужна.', per: 'сомони / мес', popular: 'Популярный',
     plans: {
       pro: ['Pro', 'Для одного бизнеса', ['1 аккаунт Instagram', 'AI-продавец', 'Безлимитные сценарии', 'CRM, чаты и рассылки', 'Заявки в Telegram']],
+      creator: ['Креатор', 'Pro + AI-контент', ['Всё из Pro', 'Сценарии Reels и хуки', 'Контент-план на 30 дней', 'Аудит профиля', 'Разбор ваших видео']],
       business: ['Business', 'Для сетей и агентств', ['3 аккаунта Instagram', 'Всё из Pro', 'Команда продавцов', 'Аналитика с графиками', 'Приоритетная поддержка']],
     } as Record<string, [string, string, string[]]>,
     choose: 'Начать бесплатно',
@@ -112,6 +113,7 @@ const TX = {
     price_t: 'Oddiy tariflar', price_d: 'Har qanday tarifda 14 kun bepul. Karta kerak emas.', per: 'somoniy / oy', popular: 'Ommabop',
     plans: {
       pro: ['Pro', 'Bitta biznes uchun', ['1 ta Instagram akkaunt', 'AI sotuvchi', 'Cheksiz ssenariylar', 'CRM, chatlar va rassilkalar', 'Arizalar Telegram’da']],
+      creator: ['Kreator', 'Pro + AI kontent', ['Pro’dagi hammasi', 'Reels ssenariy va hook’lar', '30 kunlik kontent reja', 'Profil auditi', 'Videolaringizga baho']],
       business: ['Business', 'Tarmoqlar va agentliklar uchun', ['3 ta Instagram akkaunt', 'Pro’dagi hammasi', 'Sotuvchilar jamoasi', 'Grafikli statistika', 'Birinchi navbatdagi yordam']],
     } as Record<string, [string, string, string[]]>,
     choose: 'Bepul boshlash',
@@ -167,6 +169,7 @@ const TX = {
     price_t: 'Тарифҳои содда', price_d: 'Дар ҳар тариф 14 рӯз ройгон. Корт лозим нест.', per: 'сомонӣ / моҳ', popular: 'Маъмул',
     plans: {
       pro: ['Pro', 'Барои як бизнес', ['1 аккаунти Instagram', 'AI-фурӯшанда', 'Сенарияҳои бемаҳдуд', 'CRM, чатҳо ва паёмҳои оммавӣ', 'Дархостҳо дар Telegram']],
+      creator: ['Креатор', 'Pro + AI-контент', ['Ҳама чиз аз Pro', 'Сенарияи Reels ва хукҳо', 'Нақшаи контент барои 30 рӯз', 'Аудити профил', 'Баҳо ба видеоҳои шумо']],
       business: ['Business', 'Барои шабакаҳо ва агентиҳо', ['3 аккаунти Instagram', 'Ҳама чиз аз Pro', 'Дастаи фурӯшандагон', 'Таҳлил бо графикҳо', 'Дастгирии афзалиятнок']],
     } as Record<string, [string, string, string[]]>,
     choose: 'Ройгон оғоз кунед',
@@ -222,6 +225,7 @@ const TX = {
     price_t: 'Simple pricing', price_d: '14 days free on any plan. No card needed.', per: 'TJS / month', popular: 'Popular',
     plans: {
       pro: ['Pro', 'For one business', ['1 Instagram account', 'AI seller', 'Unlimited flows', 'CRM, inbox and broadcasts', 'Leads in Telegram']],
+      creator: ['Creator', 'Pro + AI content', ['Everything in Pro', 'Reels scripts and hooks', '30-day content plan', 'Profile audit', 'Reviews of your videos']],
       business: ['Business', 'For chains and agencies', ['3 Instagram accounts', 'Everything in Pro', 'Sales team', 'Analytics with charts', 'Priority support']],
     } as Record<string, [string, string, string[]]>,
     choose: 'Start free',
@@ -392,7 +396,7 @@ export default function Landing() {
   const L = TX[(lang in TX ? lang : 'ru') as keyof typeof TX]
   const { me } = useAuth()
   const cta = me ? '/app' : '/register'
-  const [prices, setPrices] = useState<Record<string, number>>({ pro: 199, business: 499 })
+  const [prices, setPrices] = useState<Record<string, number>>({ pro: 199, creator: 299, business: 499 })
   const [faq, setFaq] = useState<number | null>(0)
   const [menu, setMenu] = useState(false)
   useEffect(() => {
@@ -597,14 +601,14 @@ export default function Landing() {
             <p className="mt-3 text-[16.5px] text-ink-3">{L.price_d}</p>
             {promoActive() && <div className="mt-5 inline-flex rounded-full bg-brand-600 px-4 py-2 text-[14.5px] font-bold text-white shadow-[0_10px_24px_-10px_rgba(229,22,31,.7)]">{promoLabel(lang)}</div>}
           </Reveal>
-          <div className="mx-auto mt-12 grid max-w-4xl gap-4 md:grid-cols-2">
-            {(['pro', 'business'] as const).map((k, i) => {
+          <div className="mx-auto mt-12 grid max-w-6xl gap-4 md:grid-cols-3">
+            {(['pro', 'creator', 'business'] as const).map((k, i) => {
               const [name, sub, items] = L.plans[k]
               const dark = k === 'business'
               return (
                 <Reveal key={k} delay={i * 100}>
                   <div className={`relative flex h-full flex-col rounded-[28px] p-7 sm:p-8 ${dark ? 'bg-ink text-white' : 'border border-line bg-white'}`}>
-                    {k === 'pro' && <span className="absolute right-6 top-6 rounded-full bg-brand-600 px-2.5 py-1 text-[11.5px] font-bold text-white">{L.popular}</span>}
+                    {k === 'creator' && <span className="absolute right-6 top-6 rounded-full bg-brand-600 px-2.5 py-1 text-[11.5px] font-bold text-white">{L.popular}</span>}
                     <div className="text-[20px] font-bold">{name}</div>
                     <div className={`text-[14px] ${dark ? 'text-white/60' : 'text-ink-3'}`}>{sub}</div>
                     <div className="mt-6 flex items-baseline gap-2">

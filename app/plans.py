@@ -12,7 +12,9 @@ TRIAL_DAYS = 14
 # ai_replies — AI sotuvchining oylik javoblari (ish maydonidagi barcha akkauntlar uchun jami), products — har akkauntga
 PLANS = {
     "trial": {"price": 0, "accounts": 1, "ai_replies": 1000, "products": 50, "content_daily": 10},
-    "pro": {"price": 199, "accounts": 1, "ai_replies": 1000, "products": 50, "content_daily": 10},
+    # Pro — avtomatlashtirish; AI kontent (ssenariy, reja, audit, videoga baho) — Kreator va Business'da
+    "pro": {"price": 199, "accounts": 1, "ai_replies": 1000, "products": 50, "content_daily": 0},
+    "creator": {"price": 299, "accounts": 1, "ai_replies": 1000, "products": 50, "content_daily": 25},
     "business": {"price": 499, "accounts": 3, "ai_replies": 3000, "products": 150, "content_daily": 25},
 }
 ADMIN_PRODUCTS = 500

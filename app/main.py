@@ -1092,7 +1092,7 @@ def _user_status(u: User) -> str:
         return "blocked"
     if not is_active(u):
         return "expired"
-    return u.plan if u.plan in ("pro", "business") else "trial"
+    return u.plan if u.plan in ("pro", "creator", "business") else "trial"
 
 
 def _sent_by_account(db: Session, days: int = 30) -> dict[int, int]:
@@ -1116,7 +1116,7 @@ def admin_overview(admin: User = Depends(admin_user), db: Session = Depends(get_
     users = db.scalars(select(User)).all()
     customers = [u for u in users if not u.is_admin]  # admin hisoblari statistikaga kirmaydi
     status = Counter(_user_status(u) for u in customers)
-    mrr = sum(PLANS[u.plan]["price"] for u in customers if _user_status(u) in ("pro", "business"))
+    mrr = sum(PLANS[u.plan]["price"] for u in customers if _user_status(u) in ("pro", "creator", "business"))
     month_start = now.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
     revenue_by_day: Counter = Counter()
     for g in db.scalars(select(PlanGrant).where(PlanGrant.created_at >= now - timedelta(days=30))):
@@ -2423,8 +2423,12 @@ def content_generate(body: dict = Body(...), user: User = Depends(current_user),
     if not services.ai_available(db):
         err("ai_unavailable")
     limit = content_limit(acc.user)
+    if limit == 0:
+        err("plan_locked", 403)  # Pro tarifida AI kontent yo'q — Kreator yoki Business kerak
     if limit is not None and _content_used(db, acc) >= limit:
         err("daily_limit", 429)
+    if kind in ("plan", "audit", "review"):
+        return _content_extra(db, acc, kind, topic, goal, lang, body)
     products = catalog.active_products(db, acc.id)
     product, has_photo = "", False
     pid = int(body.get("product_id") or 0)
@@ -2469,6 +2473,84 @@ def content_generate(body: dict = Body(...), user: User = Depends(current_user),
                 data["style"][k] = v
     params = {"goal": goal, "lang": lang, "slides": slides, "seconds": seconds, "product_id": pid or None}
     d = ContentDraft(account_id=acc.id, kind=kind, topic=topic, params_json=json.dumps(params),
+                     data_json=json.dumps(data, ensure_ascii=False))
+    db.add(d)
+    db.commit()
+    return _draft_json(d)
+
+
+MAX_FRAMES, MAX_FRAME_B64 = 8, 450_000
+
+
+def _frames(raw) -> list[str]:
+    """Brauzer videodan olgan JPEG kadrlar (base64). Hajm va soni cheklangan."""
+    out = []
+    for f in raw if isinstance(raw, list) else []:
+        f = str(f or "")
+        if f.startswith("data:image/jpeg;base64,"):
+            f = f.split(",", 1)[1]
+        if 1000 < len(f) <= MAX_FRAME_B64 and re.fullmatch(r"[A-Za-z0-9+/=]+", f):
+            out.append(f)
+    return out[:MAX_FRAMES]
+
+
+def _content_extra(db: Session, acc: IGAccount, kind: str, topic: str, goal: str, lang: str, body: dict):
+    """Kontent reja, profil auditi va videoga baho."""
+    token = decrypt(acc.access_token_enc)
+    products = catalog.active_products(db, acc.id)
+    business = (acc.ai_prompt or "").strip()[:2500]
+    images: list[str] = []
+    params: dict = {"goal": goal, "lang": lang}
+    if kind == "plan":
+        days = int(body.get("days") or 30)
+        days = days if days in (7, 14, 30) else 30
+        params["days"] = days
+        try:
+            captions = [" ".join((m.get("caption") or "").split())[:300]
+                        for m in ig.list_media(token, limit=12) if m.get("caption")]
+        except Exception:  # noqa: BLE001
+            captions = []
+        system = content.plan_prompt(lang, goal, days)
+        prompt = content.user_prompt(topic, business, catalog.catalog_parts(products)[0], captions[:6], acc.username or "", "")
+        max_tokens = 8000
+    elif kind == "audit":
+        try:
+            profile, media = ig.get_profile(token), ig.list_media_stats(token, 25)
+        except ig.IGError as e:
+            log.warning("content audit: %s", e)
+            err("ig_error")
+        system = content.audit_prompt(lang)
+        prompt = content.profile_text(profile, media) + "\n\nAbout the business:\n" + (business or "(not provided)")
+        if topic:
+            prompt += "\n\nOwner's question / focus:\n" + topic
+        topic = topic or f"@{profile.get('username') or acc.username}"
+        max_tokens = 4096
+    else:
+        images = _frames(body.get("frames"))
+        if len(images) < 2:
+            err("need_frames")
+        params["frames"] = len(images)
+        system = content.review_prompt(lang)
+        prompt = (f"{len(images)} frames of the video are attached in order.\n\nOwner's notes / script / caption:\n"
+                  + (topic or "(none)") + "\n\nAbout the business:\n" + (business[:1200] or "(not provided)"))
+        max_tokens = 4096
+    data, error = None, ""
+    for attempt in range(2):
+        ask = prompt if not attempt else prompt + "\n\nIMPORTANT: answer with ONE valid JSON object only, keep texts short."
+        text, error = services.ai_complete(db, system, ask, json_mode=True, max_tokens=max_tokens, task="creative",
+                                           prefer_backup=bool(attempt), images=images or None)
+        if not text:
+            log.warning("content %s AI error: %s", kind, error)
+            break
+        try:
+            data = content.normalize(kind, content.parse_json(text, kind))
+            break
+        except (ValueError, TypeError) as e:
+            error = f"bad json: {e}"[:200]
+            log.warning("content %s %s; answer starts: %r", kind, error, text[:300])
+    if data is None:
+        return JSONResponse({"error": "ai_failed", "detail": error or ""}, status_code=400)
+    d = ContentDraft(account_id=acc.id, kind=kind, topic=topic or kind, params_json=json.dumps(params),
                      data_json=json.dumps(data, ensure_ascii=False))
     db.add(d)
     db.commit()

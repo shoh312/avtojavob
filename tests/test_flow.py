@@ -290,9 +290,9 @@ def test_button_must_be_connected(client):
 
 def test_trial_and_plan_expiry(client):
     me = client.get("/api/me").json()["user"]
-    assert me["plan"]["plan"] == "trial" and me["plan"]["active"] and me["plan"]["days_left"] == 7
+    assert me["plan"]["plan"] == "trial" and me["plan"]["active"] and me["plan"]["days_left"] == 14
     plans = client.get("/api/plans").json()
-    assert [p["price"] for p in plans["plans"]] == [0, 199, 499] and plans["currency"] == "TJS"
+    assert [p["price"] for p in plans["plans"]] == [0, 199, 299, 499] and plans["currency"] == "TJS"
 
     # muddat tugasa — webhook e'tiborsiz qoldiriladi
     flow = create(client, "price")
@@ -1080,7 +1080,7 @@ def test_ai_generate_flow(client, monkeypatch):
                   {"source": "m", "target": "q", "sourceHandle": "btn:go"},
                   {"source": "q", "target": "a"}, {"source": "a", "target": "t"}]}
 
-    def fake_complete(db, system, text, json_mode=False, max_tokens=8000, task="chat", prefer_backup=False):
+    def fake_complete(db, system, text, json_mode=False, max_tokens=8000, task="chat", prefer_backup=False, images=None):
         seen.update(system=system, text=text, json_mode=json_mode)
         return "```json\n" + json.dumps(ai_json) + "\n```", None
     monkeypatch.setattr(services, "ai_complete", fake_complete)
@@ -1103,8 +1103,10 @@ def test_ai_generate_flow(client, monkeypatch):
 
 def test_ai_content_assistant(client, monkeypatch):
     from app import content, services
+    import app.main as main_mod
     acc = S["acc"]
     monkeypatch.setattr(services, "ai_available", lambda db: True)
+    monkeypatch.setattr(main_mod, "content_limit", lambda u: None)  # foydalanuvchi Pro'da — AI kontent Kreator/Business'da
     seen = {}
     answers = {
         "hooks": {"title": "Sumkalar", "hooks": [{"text": "Bu sumkani hamma so'rayapti", "type": "curiosity", "why": "qiziqish"}, "Oddiy matnli hook", {"text": ""}]},
@@ -1175,12 +1177,59 @@ def test_ai_content_assistant(client, monkeypatch):
     assert r["error"] == "ai_failed" and r["detail"].startswith("bad json") and len(tries) == 2  # bir marta qayta so'raladi
     monkeypatch.setattr(services, "ai_complete", lambda *a, **k: (None, "HTTP 429: quota"))
     assert client.post("/api/content/generate", json={"account_id": acc, "kind": "hooks", "topic": "t"}, headers=H).json()["detail"] == "HTTP 429: quota"
-    import app.main as main_mod
     monkeypatch.setattr(main_mod, "content_limit", lambda u: 3)
     assert client.post("/api/content/generate", json={"account_id": acc, "kind": "hooks", "topic": "t"}, headers=H).status_code == 429
 
     assert client.delete(f"/api/content/{cid}", headers=H).json()["ok"]
     assert len(client.get(f"/api/content?account_id={acc}").json()["items"]) == 3  # hooks, reels, post
+
+
+def test_ai_content_plan_audit_review(client, monkeypatch):
+    from app import instagram as ig_mod, services
+    import app.main as main_mod
+    acc = S["acc"]
+    monkeypatch.setattr(services, "ai_available", lambda db: True)
+    monkeypatch.setattr(main_mod, "content_limit", lambda u: None)
+    seen = {}
+    answers = {
+        "plan": {"title": "Reja", "strategy": "S", "days": [{"day": 9, "format": "reels", "purpose": "sales", "topic": "Yangi sumka", "hook": "H"},
+                                                             {"format": "tiktok", "purpose": "x", "topic": "Ikkinchi"}, {"topic": ""}]},
+        "audit": {"title": "Audit", "score": 140, "summary": "Yaxshi", "stats": {"avg_likes": "12.5", "engagement": "3.1%"},
+                  "issues": [{"problem": "Bio bo'sh", "fix": "Taklif yozing", "priority": "urgent"}], "bio": ["a", "b", "c", "d"]},
+        "review": {"title": "Video", "score": 61, "summary": "Hook sust", "parts": [{"name": "Hook", "score": 14, "comment": "c"}],
+                   "script": [{"time": "0-3 s", "voice": "Salom"}], "hashtags": ["#a"]},
+    }
+
+    def fake(db, system, text, json_mode=False, max_tokens=8000, task="chat", prefer_backup=False, images=None):
+        kind = "plan" if "content plan" in system else "audit" if "auditing" in system else "review"
+        seen.update(system=system, text=text, images=images)
+        return json.dumps(answers[kind]), None
+    monkeypatch.setattr(services, "ai_complete", fake)
+
+    d = client.post("/api/content/generate", json={"account_id": acc, "kind": "plan", "days": 99, "lang": "tj"}, headers=H).json()
+    assert "30-day" in seen["system"] and "Tajik" in seen["system"] and d["params"]["days"] == 30
+    assert [(x["day"], x["format"], x["purpose"]) for x in d["data"]["days"]] == [(1, "reels", "sales"), (2, "reels", "reach")]
+
+    monkeypatch.setattr(ig_mod, "get_profile", lambda tok: {"username": "shop", "biography": "Sumkalar", "followers_count": 900})
+    monkeypatch.setattr(ig_mod, "list_media_stats", lambda tok, n=25: [{"caption": "Yangi sumka", "like_count": 40, "comments_count": 3}])
+    d = client.post("/api/content/generate", json={"account_id": acc, "kind": "audit"}, headers=H).json()
+    assert "Sumkalar" in seen["text"] and "likes 40" in seen["text"] and d["topic"] == "@shop"
+    a = d["data"]
+    assert a["score"] == 100 and a["stats"]["avg_likes"] == 12.5 and a["issues"][0]["priority"] == "medium" and len(a["bio"]) == 3
+
+    frame = "A" * 2000
+    assert client.post("/api/content/generate", json={"account_id": acc, "kind": "review", "frames": [frame]},
+                       headers=H).json()["error"] == "need_frames"
+    d = client.post("/api/content/generate", json={"account_id": acc, "kind": "review", "topic": "ssenariy",
+                                                    "frames": ["data:image/jpeg;base64," + frame] * 12 + ["<bad>"]}, headers=H).json()
+    assert len(seen["images"]) == 8 and seen["images"][0] == frame and "ssenariy" in seen["text"]
+    assert d["data"]["parts"][0]["score"] == 10 and d["data"]["script"][0]["voice"] == "Salom"
+
+    monkeypatch.setattr(main_mod, "content_limit", lambda u: 0)  # Pro: AI kontent yopiq
+    r = client.post("/api/content/generate", json={"account_id": acc, "kind": "plan"}, headers=H)
+    assert r.status_code == 403 and r.json()["error"] == "plan_locked"
+    from app import plans
+    assert plans.PLANS["pro"]["content_daily"] == 0 and plans.PLANS["creator"]["price"] == 299
 
 
 def test_plan_limits(client, monkeypatch):
@@ -1750,7 +1799,7 @@ def test_home_overview(client):
 
 def test_onboarding_wizard(client):
     plans = client.get("/api/public/plans").json()
-    assert {p["key"] for p in plans["plans"]} >= {"pro", "business"} and plans["trial_days"] == 7
+    assert {p["key"] for p in plans["plans"]} >= {"pro", "creator", "business"} and plans["trial_days"] == 14
     from fastapi.testclient import TestClient
     from app.main import app
     with TestClient(app) as c2:

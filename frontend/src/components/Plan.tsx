@@ -17,6 +17,7 @@ export function telegramAppLink(username: string, text: string) {
 const PLAN_STYLE: Record<string, string> = {
   trial: 'bg-amber-50 text-amber-700',
   pro: 'bg-brand-50 text-brand-700',
+  creator: 'bg-violet-50 text-violet-700',
   business: 'bg-ink text-white',
   expired: 'bg-soft text-ink-3',
   blocked: 'bg-brand-600 text-white',
@@ -24,7 +25,7 @@ const PLAN_STYLE: Record<string, string> = {
 
 export function PlanBadge({ plan, status }: { plan?: PlanKey; status?: string }) {
   const { t } = useI18n()
-  const key = (status || plan || 'trial') as 'trial' | 'pro' | 'business' | 'expired' | 'blocked'
+  const key = (status || plan || 'trial') as 'trial' | 'pro' | 'creator' | 'business' | 'expired' | 'blocked'
   return <span className={`chip ${PLAN_STYLE[key]}`}>{t(`plan.${key}`)}</span>
 }
 

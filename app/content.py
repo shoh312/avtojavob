@@ -2,6 +2,7 @@
 
 Manba: biznes haqida ma'lumot (AI sotuvchi prompti), mahsulot katalogi va akkauntning so'nggi post matnlari.
 Hozircha Instagram statistikasi (insights) ishlatilmaydi — buning uchun alohida ruxsat kerak.
+plan — N kunlik kontent reja, audit — profil va postlar (layk/komment) tahlili, review — videoga baho (kadrlar rasm bo'lib keladi).
 """
 
 import json
@@ -9,7 +10,7 @@ import re
 
 from .catalog import LANG_NAMES
 
-KINDS = ("hooks", "reels", "carousel")
+KINDS = ("hooks", "reels", "carousel", "plan", "audit", "review")
 GOALS = {
     "sell": "sell a product or service — lead the viewer to write in Direct / order",
     "engage": "maximize engagement: comments, shares and saves",
@@ -157,6 +158,125 @@ JSON: {{"title": "...", "style": {{"palette": "...", "font": "...", "decor": "..
 "caption": "...", "hashtags": ["#..."]}}"""
 
 
+FORMATS = ("reels", "carousel", "stories", "post")
+PRIORITIES = ("high", "medium", "low")
+
+
+def plan_prompt(lang: str, goal: str, days: int) -> str:
+    language = LANG_NAMES.get(lang, "Russian")
+    return f"""You are a senior Instagram content strategist for small businesses in Central Asia.
+Goal: {GOALS.get(goal, GOALS["sell"])}.
+Write everything in {language}. Natural spoken language.
+{HOOK_RULES}
+Task: a {days}-day Instagram content plan for THIS business (one item per day).
+- Mix formats sensibly: mostly "reels", some "carousel", some "stories", rarely "post". Never the same topic twice.
+- Mix purposes: reach (new people), trust (expertise, reviews, behind the scenes) and sales (offer, product, price) —
+  about 40% / 35% / 25%, sales posts never 3 days in a row.
+- Every day: a concrete topic (not a category like "tips"), a ready hook for it, and a short CTA.
+- "strategy": 2-3 sentences explaining the logic of the plan.
+Return ONLY JSON, no markdown:
+{{"title": "...", "strategy": "...", "days": [{{"day": 1, "format": "reels|carousel|stories|post",
+"purpose": "reach|trust|sales", "topic": "...", "hook": "...", "cta": "..."}}]}}"""
+
+
+def audit_prompt(lang: str) -> str:
+    language = LANG_NAMES.get(lang, "Russian")
+    return f"""You are a senior Instagram growth consultant auditing a small business account.
+You get the profile (name, bio, website, counts) and the latest posts with likes and comments.
+Write everything in {language}. Be specific and practical: refer to real posts and numbers you see, no generic advice.
+Engagement = (likes + comments) / followers per post; judge it for the account size.
+Return ONLY JSON, no markdown:
+{{"title": "Audit @username", "score": 0-100, "summary": "3-4 sentences: overall state and the main opportunity",
+"stats": {{"avg_likes": number, "avg_comments": number, "engagement": "x.x%", "posts_per_week": number}},
+"strengths": ["3-5 short points"],
+"issues": [{{"problem": "...", "fix": "a concrete action", "priority": "high|medium|low"}}],
+"bio": ["3 improved bio variants, max 150 characters each, with a clear offer and call to action"],
+"best": [{{"post": "short quote of the caption or its type/date", "why": "why it worked"}}],
+"next_steps": ["5 actions for the next 2 weeks, most important first"]}}"""
+
+
+def review_prompt(lang: str) -> str:
+    language = LANG_NAMES.get(lang, "Russian")
+    return f"""You are a senior Reels editor and content strategist for small businesses in Central Asia.
+You see several frames of the owner's video in order (first frame = first second) and, if given, the script/voiceover and caption.
+Write everything in {language}. Be honest and specific; refer to what is actually visible in the frames.
+{HOOK_RULES}
+Judge: hook (first 1-2 seconds: does it stop the scroll?), structure and pacing, visual quality (light, framing,
+text on screen, readability), emotion/value, and the CTA. Scores are 0-10.
+Return ONLY JSON, no markdown:
+{{"title": "short name of the video", "score": 0-100,
+"summary": "2-3 sentences: overall verdict",
+"parts": [{{"name": "Hook|Structure|Visual|Value|CTA (in the output language)", "score": 0-10, "comment": "..."}}],
+"improvements": ["4-6 concrete changes, most important first"],
+"hooks": ["3 stronger hooks for this video"],
+"script": [{{"time": "0-3 s", "visual": "...", "voice": "...", "text": "on-screen text, max 6 words"}}],
+"caption": "improved caption, 2-5 short lines", "hashtags": ["#..."]}}"""
+
+
+def profile_text(profile: dict, media: list[dict]) -> str:
+    lines = [f"Username: @{profile.get('username', '')}", f"Name: {profile.get('name', '')}",
+             f"Bio: {profile.get('biography') or '(not available)'}", f"Website: {profile.get('website') or '-'}",
+             f"Followers: {profile.get('followers_count', 0)}, following: {profile.get('follows_count', 0)}, "
+             f"posts: {profile.get('media_count', 0)}", "", "Latest posts (newest first):"]
+    for m in media[:25]:
+        cap = " ".join((m.get("caption") or "").split())[:160]
+        kind = m.get("media_product_type") or m.get("media_type") or ""
+        lines.append(f"- {str(m.get('timestamp', ''))[:10]} {kind}: likes {m.get('like_count', '?')}, "
+                     f"comments {m.get('comments_count', '?')} — {cap or '(no caption)'}")
+    return "\n".join(lines)
+
+
+def _num(v, lo: float = 0, hi: float = 100):
+    try:
+        return max(lo, min(hi, round(float(v), 1)))
+    except (TypeError, ValueError):
+        return None
+
+
+def _strs(v, n: int, k: int) -> list[str]:
+    return [_s(x, n) for x in (v if isinstance(v, list) else []) if isinstance(x, (str, int, float)) and _s(x, n)][:k]
+
+
+def normalize_extra(kind: str, data: dict) -> dict:
+    title = _s(data.get("title"), 120)
+    if kind == "plan":
+        days = []
+        for i, d in enumerate(data.get("days") or []):
+            if isinstance(d, dict) and _s(d.get("topic"), 300):
+                days.append({"day": i + 1, "format": d.get("format") if d.get("format") in FORMATS else "reels",
+                             "purpose": d.get("purpose") if d.get("purpose") in ("reach", "trust", "sales") else "reach",
+                             "topic": _s(d.get("topic"), 300), "hook": _s(d.get("hook"), 300), "cta": _s(d.get("cta"), 200)})
+        if not days:
+            raise ValueError("no days")
+        return {"title": title, "strategy": _s(data.get("strategy"), 800), "days": days[:31]}
+    if kind == "audit":
+        issues = [{"problem": _s(x.get("problem"), 300), "fix": _s(x.get("fix"), 400),
+                   "priority": x.get("priority") if x.get("priority") in PRIORITIES else "medium"}
+                  for x in (data.get("issues") or []) if isinstance(x, dict) and _s(x.get("problem"), 300)][:10]
+        best = [{"post": _s(x.get("post"), 200), "why": _s(x.get("why"), 300)}
+                for x in (data.get("best") or []) if isinstance(x, dict) and _s(x.get("why"), 300)][:5]
+        st = data.get("stats") if isinstance(data.get("stats"), dict) else {}
+        out = {"title": title, "score": _num(data.get("score")), "summary": _s(data.get("summary"), 1000),
+               "stats": {"avg_likes": _num(st.get("avg_likes"), 0, 10**7), "avg_comments": _num(st.get("avg_comments"), 0, 10**7),
+                         "engagement": _s(st.get("engagement"), 12), "posts_per_week": _num(st.get("posts_per_week"), 0, 100)},
+               "strengths": _strs(data.get("strengths"), 300, 6), "issues": issues, "bio": _strs(data.get("bio"), 220, 3),
+               "best": best, "next_steps": _strs(data.get("next_steps"), 300, 7)}
+        if not (out["summary"] or issues):
+            raise ValueError("empty audit")
+        return out
+    # review
+    parts = [{"name": _s(x.get("name"), 40), "score": _num(x.get("score"), 0, 10), "comment": _s(x.get("comment"), 500)}
+             for x in (data.get("parts") or []) if isinstance(x, dict) and _s(x.get("name"), 40)][:6]
+    script = [{"time": _s(x.get("time"), 20), "visual": _s(x.get("visual"), 300), "voice": _s(x.get("voice"), 400),
+               "text": _s(x.get("text"), 80)} for x in (data.get("script") or []) if isinstance(x, dict)
+              and (x.get("voice") or x.get("visual"))][:15]
+    if not (parts or _s(data.get("summary"), 10)):
+        raise ValueError("empty review")
+    return {"title": title, "score": _num(data.get("score")), "summary": _s(data.get("summary"), 800), "parts": parts,
+            "improvements": _strs(data.get("improvements"), 300, 8), "hooks": _strs(data.get("hooks"), 300, 5),
+            "script": script, "caption": _caption(data)[0], "hashtags": _caption(data)[1]}
+
+
 def user_prompt(topic: str, business: str, catalog: str, captions: list[str], username: str, product: str) -> str:
     return _context(business, catalog, captions, username, product) + "\n\nTopic / idea from the owner:\n" + (topic or "(choose the best topic yourself)")
 
@@ -236,6 +356,8 @@ def _badges(v) -> list[dict]:
 
 def normalize(kind: str, data: dict, slides: int = 7) -> dict:
     """AI javobini xavfsiz va bir xil ko'rinishga keltiradi."""
+    if kind in ("plan", "audit", "review"):
+        return normalize_extra(kind, data)
     title = _s(data.get("title"), 120)
     if kind == "hooks":
         hooks = []
