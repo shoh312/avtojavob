@@ -242,7 +242,7 @@ export default function Simulator({ nodes, edges, startId, startKey = 0, account
   )
 
   const phone = (
-    <PhoneFrame account={account} className={embedded ? 'h-[720px] w-[360px]' : 'h-full max-h-[780px] w-full max-w-[360px]'} footer={footer}>
+    <PhoneFrame account={account} className={embedded ? 'h-[clamp(440px,calc(100dvh-200px),620px)] w-[310px]' : 'h-full max-h-[780px] w-full max-w-[360px]'} footer={footer}>
       <div ref={scroller} className="scrollbar-thin flex-1 space-y-1.5 overflow-y-auto px-3 pb-3">
         <ProfileIntro account={account} />
         {!started && trigger && (
@@ -313,7 +313,7 @@ export default function Simulator({ nodes, edges, startId, startKey = 0, account
   )
 
   const chips = (contact.tags.length > 0 || Object.keys(contact.fields).length > 0 || contact.stage) && (
-    <div className={`flex flex-wrap gap-1 ${embedded ? 'mt-3 max-w-[360px] justify-center' : 'px-4 pb-3'}`}>
+    <div className={`flex flex-wrap gap-1 ${embedded ? 'mt-2 max-w-[310px] justify-center' : 'px-4 pb-3'}`}>
       {contact.stage && <span className="chip bg-sky-50 text-sky-700">CRM: {stages.find(s => s.id === contact.stage)?.name || contact.stage}</span>}
       {contact.tags.map(tg => <span key={tg} className="chip bg-brand-50 text-brand-700">{tg}</span>)}
       {Object.entries(contact.fields).map(([k, v]) => <span key={k} className="chip bg-white font-mono text-[11px]">{k}: {v}</span>)}
@@ -323,7 +323,7 @@ export default function Simulator({ nodes, edges, startId, startKey = 0, account
   if (embedded) return (
     <div className="flex flex-col items-center">
       {phone}
-      <label className="mt-3 flex cursor-pointer items-center gap-2 text-[12.5px] text-ink-3">
+      <label className="mt-2 flex cursor-pointer items-center gap-2 text-[12.5px] text-ink-3">
         <Toggle size="sm" checked={follows} onChange={setFollows} />{t('sim.follows')}
       </label>
       {chips}

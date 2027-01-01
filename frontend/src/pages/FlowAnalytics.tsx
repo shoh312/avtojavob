@@ -27,7 +27,7 @@ export default function FlowAnalytics() {
   const hasData = d.series.started.some(p => p.value > 0)
 
   return (
-    <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_400px]">
+    <div className="grid gap-8 xl:grid-cols-[minmax(0,1fr)_340px]">
       <div className="min-w-0">
         <div className="mb-6 flex items-center justify-between">
           <Link to="/app/flows" className="inline-flex items-center gap-2 text-[15px] text-ink-2 hover:text-ink"><ArrowLeft className="h-5 w-5" />{t('common.back')}</Link>
@@ -85,7 +85,7 @@ export default function FlowAnalytics() {
       </div>
 
       <div className="hidden xl:block">
-        <div className="sticky top-6">
+        <div className="sticky top-4">
           <div className="mb-3 flex items-center justify-center gap-2 text-[13.5px] font-semibold">
             <span className={`h-2.5 w-2.5 rounded-full ${d.flow.active ? 'bg-emerald-500 shadow-[0_0_0_4px_rgba(16,185,129,.15)]' : 'bg-ink-4'}`} />
             {d.flow.active ? t('fa.running') : t('fa.paused')}
