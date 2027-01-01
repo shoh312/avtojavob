@@ -134,7 +134,7 @@ export default function Integrations() {
       </div>
 
       {/* ulanish xaritasi */}
-      <section className="relative mb-8 hidden h-[300px] overflow-hidden rounded-[28px] border border-line bg-white sm:block"
+      <section className="relative mb-8 hidden h-[300px] overflow-hidden rounded-[6px] border border-line bg-white sm:block"
         style={{ backgroundImage: 'radial-gradient(circle at 1px 1px, #ececf0 1px, transparent 0)', backgroundSize: '22px 22px' }}>
         <svg className="absolute inset-0 h-full w-full" viewBox="0 0 100 100" preserveAspectRatio="none">
           {keys.map(k => {
@@ -146,7 +146,7 @@ export default function Integrations() {
           })}
         </svg>
         <div className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2">
-          <div className="grid h-20 w-20 place-items-center rounded-[26px] bg-white shadow-[0_18px_40px_-16px_rgba(229,22,31,.55)] ring-1 ring-line">
+          <div className="grid h-20 w-20 place-items-center rounded-[6px] bg-white shadow-[0_18px_40px_-16px_rgba(229,22,31,.55)] ring-1 ring-line">
             <LogoMark size={40} />
           </div>
         </div>

@@ -448,7 +448,7 @@ function Slide({ tone, icon, eyebrow, n, total, title, desc, deco, children, foo
 }) {
   const t = TONES[tone]
   return (
-    <section className="overflow-hidden rounded-[32px] bg-white shadow-[0_40px_90px_-40px_rgba(17,17,20,.45)] ring-1 ring-black/[.04]">
+    <section className="overflow-hidden rounded-[6px] bg-white shadow-[0_40px_90px_-40px_rgba(17,17,20,.45)] ring-1 ring-black/[.04]">
       <div className={`relative h-[136px] overflow-hidden sm:h-[150px] ${t.band}`}>
         <div className="absolute inset-0 bg-[radial-gradient(circle_at_1px_1px,rgba(255,255,255,.16)_1px,transparent_0)] [background-size:18px_18px]" />
         <div className="absolute -bottom-24 -left-16 h-56 w-56 rounded-full bg-white/10 blur-2xl" />
@@ -456,7 +456,7 @@ function Slide({ tone, icon, eyebrow, n, total, title, desc, deco, children, foo
         {deco}
       </div>
       <div className="relative px-6 pb-7 sm:px-9">
-        <span className={`pop-in -mt-9 grid h-[72px] w-[72px] place-items-center rounded-[22px] bg-white shadow-[0_14px_34px_-12px_rgba(17,17,20,.35)] ring-1 ring-black/[.04] ${t.tile}`}>{icon}</span>
+        <span className={`pop-in -mt-9 grid h-[72px] w-[72px] place-items-center rounded-[6px] bg-white shadow-[0_14px_34px_-12px_rgba(17,17,20,.35)] ring-1 ring-black/[.04] ${t.tile}`}>{icon}</span>
         {eyebrow && <div className="mt-5 text-[14px] font-semibold text-brand-600">{eyebrow}</div>}
         <h1 className={`${eyebrow ? 'mt-1' : 'mt-5'} text-[27px] font-extrabold leading-[1.08] tracking-[-0.035em] sm:text-[34px]`}>{title}</h1>
         <p className="mt-2.5 max-w-[520px] text-[15px] leading-relaxed text-ink-3">{desc}</p>

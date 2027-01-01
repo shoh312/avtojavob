@@ -63,7 +63,7 @@ export default function Verify() {
         <LangSwitch />
       </header>
       <main className="flex flex-1 items-center justify-center px-4 pb-16">
-        <div className="animate-fade-up w-full max-w-[440px] rounded-[28px] border border-line bg-white p-7 text-center shadow-pop sm:p-9">
+        <div className="animate-fade-up w-full max-w-[440px] rounded-[6px] border border-line bg-white p-7 text-center shadow-pop sm:p-9">
           <span className="mx-auto grid h-16 w-16 place-items-center rounded-3xl bg-brand-50 text-brand-600"><MailCheck className="h-8 w-8" /></span>
           <h1 className="mt-5 text-[26px] font-extrabold tracking-[-0.03em]">{t('verify.code_t')}</h1>
           <p className="mt-2 text-[14.5px] leading-relaxed text-ink-3">{t('verify.code_lead')}</p>

@@ -95,7 +95,7 @@ export default function Settings() {
   return (
     <>
       {/* profil sarlavhasi */}
-      <div className="relative mb-6 overflow-hidden rounded-[28px] border border-line bg-white">
+      <div className="relative mb-6 overflow-hidden rounded-[6px] border border-line bg-white">
         <div className="h-28 bg-[radial-gradient(circle_at_20%_0%,#ffe1e3,transparent_55%),radial-gradient(circle_at_90%_120%,#fde7f1,transparent_50%)]"
           style={{ backgroundColor: '#fff6f6' }}>
           <svg className="h-full w-full opacity-[.35]" preserveAspectRatio="none" viewBox="0 0 400 100"><path d="M0 70 C 80 30, 160 100, 240 60 S 360 20, 400 50" fill="none" stroke="#e5161f" strokeWidth="1.2" strokeDasharray="4 6" /></svg>

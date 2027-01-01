@@ -15,7 +15,7 @@ export default {
         pop: '0 12px 32px -8px rgba(17,17,20,.18), 0 2px 6px rgba(17,17,20,.06)',
         node: '0 1px 2px rgba(17,17,20,.06), 0 8px 24px -12px rgba(17,17,20,.18)',
       },
-      borderRadius: { xl2: '18px' },
+      borderRadius: { lg: '6px', xl: '6px', '2xl': '6px', '3xl': '6px', xl2: '6px' },  // butun sayt: bloklar va tugmalar 6px
     },
   },
   plugins: [],

@@ -15,7 +15,7 @@ import OnboardingChecklist from '../components/Onboarding'
 export function Onboarding({ page }: { page?: boolean }) {
   const { t } = useI18n()
   const card = (
-    <div className="relative overflow-hidden rounded-[28px] bg-ink text-white">
+    <div className="relative overflow-hidden rounded-[6px] bg-ink text-white">
       <div className="pointer-events-none absolute -right-24 -top-24 h-80 w-80 rounded-full bg-brand-600/40 blur-3xl" />
       <div className="pointer-events-none absolute -bottom-32 left-1/3 h-72 w-72 rounded-full bg-[#8134af]/25 blur-3xl" />
       <div className="relative grid items-center gap-8 p-7 sm:p-10 lg:grid-cols-[1.15fr_1fr]">
@@ -188,7 +188,7 @@ export default function Home() {
   return (
     <div className="space-y-6">
       {/* salomlashish */}
-      <section className="relative overflow-hidden rounded-[28px] border border-line bg-white p-6 sm:p-7">
+      <section className="relative overflow-hidden rounded-[6px] border border-line bg-white p-6 sm:p-7">
         <div className="pointer-events-none absolute -right-24 -top-24 h-72 w-72 rounded-full bg-[radial-gradient(circle,#ffe1e3,transparent_65%)]" />
         <div className="pointer-events-none absolute -bottom-28 right-40 h-60 w-60 rounded-full bg-[radial-gradient(circle,#efe9ff,transparent_65%)]" />
         <div className="relative flex flex-col gap-5 lg:flex-row lg:items-center">
