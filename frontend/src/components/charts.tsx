@@ -41,9 +41,10 @@ function Tooltip({ x, y, value, date, unit, width }: { x: number; y: number; val
 /** Jadval ko'rinishi — ekran o'quvchilar uchun (grafik qiymatlari rangsiz ham mavjud). */
 function SrTable({ data, label }: { data: Point[]; label: string }) {
   return (
-    <table className="sr-only"><caption>{label}</caption>
+    // Jadval balandlik/overflow'ga bo'ysunmaydi — yashirish div'da bo'lishi kerak, aks holda sahifa pastga cho'ziladi
+    <div className="sr-only"><table><caption>{label}</caption>
       <tbody>{data.map(p => <tr key={p.date}><th>{p.date}</th><td>{p.value}</td></tr>)}</tbody>
-    </table>
+    </table></div>
   )
 }
 
