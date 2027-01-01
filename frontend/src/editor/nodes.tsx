@@ -75,7 +75,7 @@ function Shell({ id, type, selected, subtitle, stat, children, footer }: {
   const Icon = meta.icon
   const errs = errors[id] || []
   return (
-    <div className={`w-[272px] rounded-[18px] border bg-white shadow-node transition
+    <div className={`w-[272px] rounded-[6px] border bg-white shadow-node transition
       ${active === id ? 'border-violet-500 ring-4 ring-violet-200 shadow-[0_0_0_8px_rgba(139,92,246,.08)]' : selected ? 'border-brand-500 ring-4 ring-brand-100' : errs.length ? 'border-brand-300' : 'border-line hover:border-[#dcdce2]'}`}>
       {type !== 'trigger' && <Handle type="target" position={Position.Left} />}
       <div className="flex items-center gap-2.5 px-3.5 pb-2 pt-3">
