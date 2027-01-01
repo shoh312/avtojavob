@@ -260,12 +260,12 @@ function Editor({ flow }: { flow: FlowFull }) {
 
   return (
     <EditorCtx.Provider value={{ stats, errors: errorsByNode, active: activeNode, actions }}>
-      <div className="flex h-dvh flex-col bg-soft">
+      <div className="r6 flex h-dvh flex-col bg-soft">
         {/* yuqori panel */}
         <header className="z-20 flex h-14 shrink-0 items-center gap-1.5 border-b sm:gap-3 border-line bg-white px-3 sm:px-4">
-          <Link to="/app/flows" className="shrink-0 rounded-lg p-2 text-ink-3 hover:bg-soft hover:text-ink"><ArrowLeft className="h-5 w-5" /></Link>
+          <Link to="/app/flows" className="shrink-0 rounded-[6px] p-2 text-ink-3 hover:bg-soft hover:text-ink"><ArrowLeft className="h-5 w-5" /></Link>
           <input value={name} onChange={e => setName(e.target.value)} placeholder={t('ed.name_ph')}
-            className="min-w-0 max-w-[340px] flex-1 rounded-lg bg-transparent px-2 py-1.5 text-[15px] font-semibold outline-none hover:bg-soft focus:bg-soft" />
+            className="min-w-0 max-w-[340px] flex-1 rounded-[6px] bg-transparent px-2 py-1.5 text-[15px] font-semibold outline-none hover:bg-soft focus:bg-soft" />
           <ChannelChip channel={flow.channel} />
           <span className="hidden items-center gap-1.5 text-[12.5px] text-ink-3 sm:flex">
             {save === 'saving' ? <><Loader2 className="h-3.5 w-3.5 animate-spin" />{t('common.saving')}</>
@@ -275,14 +275,14 @@ function Editor({ flow }: { flow: FlowFull }) {
           <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-3">
             {errCount > 0 && (
               <div className="relative">
-                <button onClick={() => setShowErrors(s => !s)} className="flex items-center gap-1.5 rounded-lg bg-brand-50 px-2.5 py-1.5 text-[12.5px] font-semibold text-brand-700">
+                <button onClick={() => setShowErrors(s => !s)} className="flex items-center gap-1.5 rounded-[6px] bg-brand-50 px-2.5 py-1.5 text-[12.5px] font-semibold text-brand-700">
                   <AlertCircle className="h-4 w-4" /><span className="hidden sm:inline">{t('ed.errors', { n: errCount })}</span><span className="sm:hidden">{errCount}</span>
                 </button>
                 {showErrors && (
-                  <div className="absolute right-0 top-full z-30 mt-2 w-[min(20rem,calc(100vw-24px))] rounded-2xl border border-line bg-white p-2 shadow-pop">
+                  <div className="absolute right-0 top-full z-30 mt-2 w-[min(20rem,calc(100vw-24px))] rounded-[6px] border border-line bg-white p-2 shadow-pop">
                     {errors.map((e, i) => (
                       <button key={i} onClick={() => { if (e.node) focusNode(e.node); setShowErrors(false) }}
-                        className="flex w-full items-start gap-2 rounded-xl px-3 py-2 text-left text-[13px] hover:bg-soft">
+                        className="flex w-full items-start gap-2 rounded-[6px] px-3 py-2 text-left text-[13px] hover:bg-soft">
                         <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-brand-600" />
                         <span>{t(`ve.${e.code}` as TKey)}</span>
                       </button>
@@ -292,11 +292,11 @@ function Editor({ flow }: { flow: FlowFull }) {
               </div>
             )}
             <button onClick={() => (sim ? (setSim(null), setActiveNode(null)) : testFrom(null))}
-              className={`group inline-flex h-9 items-center gap-2 rounded-xl border pl-1.5 pr-1.5 text-[13px] font-semibold transition sm:pr-3.5 ${sim ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink hover:border-[#d0d0d6] hover:bg-soft'}`}>
-              <span className={`grid h-6 w-6 place-items-center rounded-lg ${sim ? 'bg-white/15' : 'bg-ink text-white'}`}><Play className="h-3 w-3 fill-current" /></span>
+              className={`group inline-flex h-9 items-center gap-2 rounded-[6px] border pl-1.5 pr-1.5 text-[13px] font-semibold transition sm:pr-3.5 ${sim ? 'border-ink bg-ink text-white' : 'border-line bg-white text-ink hover:border-[#d0d0d6] hover:bg-soft'}`}>
+              <span className={`grid h-6 w-6 place-items-center rounded-[6px] ${sim ? 'bg-white/15' : 'bg-ink text-white'}`}><Play className="h-3 w-3 fill-current" /></span>
               <span className="hidden sm:inline">{t('sim.test')}</span>
             </button>
-            <label className="flex cursor-pointer items-center gap-2 rounded-xl border border-line px-2 py-1.5 sm:px-3">
+            <label className="flex cursor-pointer items-center gap-2 rounded-[6px] border border-line px-2 py-1.5 sm:px-3">
               <span className={`hidden text-[13px] font-semibold sm:inline ${active ? 'text-brand-700' : 'text-ink-3'}`}>{active ? t('ed.activate') : t('common.draft')}</span>
               <Toggle checked={active} onChange={toggleActive} size="sm" />
             </label>
@@ -320,10 +320,10 @@ function Editor({ flow }: { flow: FlowFull }) {
             </ReactFlow>
 
             {/* bloklar paneli */}
-            <div className="absolute left-3 top-3 z-10 w-[min(212px,calc(100%-24px))] rounded-2xl border border-line bg-white/95 p-1.5 shadow-pop backdrop-blur sm:left-4 sm:top-4">
+            <div className="absolute left-3 top-3 z-10 w-[min(212px,calc(100%-24px))] rounded-[6px] border border-line bg-white/95 p-1.5 shadow-pop backdrop-blur sm:left-4 sm:top-4">
               <button onClick={() => setPalOpen(o => { try { localStorage.setItem('cf.pal', o ? '0' : '1') } catch { /* */ } return !o })}
-                className="flex w-full items-center gap-2 rounded-xl px-2 py-1.5 text-left hover:bg-soft">
-                <span className="grid h-6 w-6 place-items-center rounded-lg bg-brand-600 text-white"><Plus className="h-3.5 w-3.5" strokeWidth={2.6} /></span>
+                className="flex w-full items-center gap-2 rounded-[6px] px-2 py-1.5 text-left hover:bg-soft">
+                <span className="grid h-6 w-6 place-items-center rounded-[6px] bg-brand-600 text-white"><Plus className="h-3.5 w-3.5" strokeWidth={2.6} /></span>
                 <span className="flex-1 text-[13px] font-bold">{t('ed.add_block')}</span>
                 <ChevronDown className={`h-4 w-4 text-ink-4 transition ${palOpen ? '' : '-rotate-90'}`} />
               </button>
@@ -337,8 +337,8 @@ function Editor({ flow }: { flow: FlowFull }) {
                         return (
                           <button key={it.key} draggable onDragStart={e => { e.dataTransfer.setData('application/chatflow', it.key); e.dataTransfer.effectAllowed = 'move' }}
                             onClick={() => { addItem(it); if (window.innerWidth < 640) setPalOpen(false) }}
-                            className="group flex w-full cursor-grab items-center gap-2.5 rounded-xl px-2 py-1.5 text-left hover:bg-soft active:cursor-grabbing">
-                            <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg transition group-hover:scale-105 ${it.tint}`}><Icon className="h-[15px] w-[15px]" /></span>
+                            className="group flex w-full cursor-grab items-center gap-2.5 rounded-[6px] px-2 py-1.5 text-left hover:bg-soft active:cursor-grabbing">
+                            <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-[6px] transition group-hover:scale-105 ${it.tint}`}><Icon className="h-[15px] w-[15px]" /></span>
                             <span className="min-w-0">
                               <span className="block text-[13px] font-semibold leading-tight">{t(it.label)}</span>
                               <span className="block truncate text-[11px] leading-tight text-ink-3">{t(it.desc)}</span>
@@ -354,23 +354,23 @@ function Editor({ flow }: { flow: FlowFull }) {
             </div>
 
             {/* masshtab */}
-            <div className="absolute bottom-4 left-3 z-10 flex overflow-hidden sm:left-4 rounded-xl border border-line bg-white shadow-card">
+            <div className="absolute bottom-4 left-3 z-10 flex overflow-hidden sm:left-4 rounded-[6px] border border-line bg-white shadow-card">
               <button title={t('ed.zoom_out')} onClick={() => rf.zoomOut({ duration: 200 })} className="p-2.5 text-ink-2 hover:bg-soft"><Minus className="h-4 w-4" /></button>
               <button title={t('ed.zoom_in')} onClick={() => rf.zoomIn({ duration: 200 })} className="border-x border-line p-2.5 text-ink-2 hover:bg-soft"><Plus className="h-4 w-4" /></button>
               <button title={t('ed.fit')} onClick={() => rf.fitView({ padding: 0.3, duration: 300, maxZoom: 1 })} className="p-2.5 text-ink-2 hover:bg-soft"><Maximize2 className="h-4 w-4" /></button>
             </div>
-            <div className="absolute bottom-4 left-[140px] z-10 sm:left-[150px] flex overflow-hidden rounded-xl border border-line bg-white shadow-card">
+            <div className="absolute bottom-4 left-[140px] z-10 sm:left-[150px] flex overflow-hidden rounded-[6px] border border-line bg-white shadow-card">
               <button title={t('ed.undo')} disabled={!canUndo} onClick={undo} className="p-2.5 text-ink-2 hover:bg-soft disabled:text-ink-4 disabled:hover:bg-transparent"><Undo2 className="h-4 w-4" /></button>
               <button title={t('ed.redo')} disabled={!canRedo} onClick={redo} className="border-l border-line p-2.5 text-ink-2 hover:bg-soft disabled:text-ink-4 disabled:hover:bg-transparent"><Redo2 className="h-4 w-4" /></button>
             </div>
 
-            <div className="pointer-events-none absolute bottom-[68px] left-3 right-3 z-10 flex items-center justify-center gap-1.5 rounded-xl border border-line bg-white/90 px-3 py-2 text-[12px] text-ink-3 shadow-card md:hidden">
+            <div className="pointer-events-none absolute bottom-[68px] left-3 right-3 z-10 flex items-center justify-center gap-1.5 rounded-[6px] border border-line bg-white/90 px-3 py-2 text-[12px] text-ink-3 shadow-card md:hidden">
               <MonitorSmartphone className="h-4 w-4" />{t('ed.desktop')}
             </div>
 
             {/* chiziqni bo'sh joyga tashlaganda — keyingi blok menyusi */}
             {menu && (
-              <div className="absolute z-20 w-56 rounded-2xl border border-line bg-white p-1.5 shadow-pop animate-fade-up" style={{ left: menu.x, top: menu.y }}>
+              <div className="absolute z-20 w-56 rounded-[6px] border border-line bg-white p-1.5 shadow-pop animate-fade-up" style={{ left: menu.x, top: menu.y }}>
                 <div className="px-2.5 pb-1 pt-1.5 text-[11px] font-semibold uppercase tracking-wider text-ink-4">{t('ed.connect_menu')}</div>
                 <div className="scrollbar-thin max-h-[320px] overflow-y-auto">
                 {PALETTE.map(it => {
@@ -380,8 +380,8 @@ function Editor({ flow }: { flow: FlowFull }) {
                       const box = wrapper.current!.getBoundingClientRect()
                       addItem(it, rf.screenToFlowPosition({ x: box.left + menu.x, y: box.top + menu.y - 30 }), { source: menu.source, handle: menu.handle })
                       setMenu(null)
-                    }} className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-1.5 text-left text-[13px] font-medium hover:bg-soft">
-                      <span className={`grid h-6 w-6 place-items-center rounded-md ${it.tint}`}><Icon className="h-3.5 w-3.5" /></span>{t(it.label)}
+                    }} className="flex w-full items-center gap-2.5 rounded-[6px] px-2.5 py-1.5 text-left text-[13px] font-medium hover:bg-soft">
+                      <span className={`grid h-6 w-6 place-items-center rounded-[6px] ${it.tint}`}><Icon className="h-3.5 w-3.5" /></span>{t(it.label)}
                     </button>
                   )
                 })}

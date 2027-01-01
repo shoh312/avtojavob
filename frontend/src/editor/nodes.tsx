@@ -29,18 +29,18 @@ function NodeMenu({ id, type }: { id: string; type: NodeType }) {
     const Icon = icon
     return (
       <button onClick={e => { e.stopPropagation(); setOpen(false); fn() }}
-        className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] font-medium ${danger ? 'text-brand-700 hover:bg-brand-50' : 'hover:bg-soft'}`}>
+        className={`flex w-full items-center gap-2 rounded-[6px] px-2.5 py-1.5 text-left text-[12.5px] font-medium ${danger ? 'text-brand-700 hover:bg-brand-50' : 'hover:bg-soft'}`}>
         <Icon className="h-3.5 w-3.5" />{label}
       </button>
     )
   }
   return (
     <div ref={ref} className="nodrag relative">
-      <button onClick={e => { e.stopPropagation(); setOpen(o => !o) }} className="grid h-6 w-6 place-items-center rounded-md text-ink-4 hover:bg-soft hover:text-ink">
+      <button onClick={e => { e.stopPropagation(); setOpen(o => !o) }} className="grid h-6 w-6 place-items-center rounded-[6px] text-ink-4 hover:bg-soft hover:text-ink">
         <MoreHorizontal className="h-4 w-4" />
       </button>
       {open && (
-        <div className="absolute right-0 top-7 z-50 w-48 rounded-xl border border-line bg-white p-1 shadow-pop">
+        <div className="absolute right-0 top-7 z-50 w-48 rounded-[6px] border border-line bg-white p-1 shadow-pop">
           {item(Play, t(type === 'trigger' ? 'sim.test_flow' : 'sim.test_here'), () => actions.test(id))}
           {type !== 'trigger' && item(Copy, t('common.duplicate'), () => actions.duplicate(id))}
           {type !== 'trigger' && item(Trash2, t('ed.delete_block'), () => actions.remove(id), true)}
@@ -52,7 +52,7 @@ function NodeMenu({ id, type }: { id: string; type: NodeType }) {
 
 function Stat({ value, label }: { value?: number; label: string }) {
   if (!value) return null
-  return <span title={label} className="rounded-md bg-soft px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-ink-3">{value}</span>
+  return <span title={label} className="rounded-[6px] bg-soft px-1.5 py-0.5 text-[11px] font-semibold tabular-nums text-ink-3">{value}</span>
 }
 
 /** Chiqish qatori: o'ng chetida ulanish nuqtasi bo'lgan to'liq kenglikdagi qator. */
@@ -79,7 +79,7 @@ function Shell({ id, type, selected, subtitle, stat, children, footer }: {
       ${active === id ? 'border-violet-500 ring-4 ring-violet-200 shadow-[0_0_0_8px_rgba(139,92,246,.08)]' : selected ? 'border-brand-500 ring-4 ring-brand-100' : errs.length ? 'border-brand-300' : 'border-line hover:border-[#dcdce2]'}`}>
       {type !== 'trigger' && <Handle type="target" position={Position.Left} />}
       <div className="flex items-center gap-2.5 px-3.5 pb-2 pt-3">
-        <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-lg ${meta.tint}`}><Icon className="h-[15px] w-[15px]" strokeWidth={2.2} /></span>
+        <span className={`grid h-7 w-7 shrink-0 place-items-center rounded-[6px] ${meta.tint}`}><Icon className="h-[15px] w-[15px]" strokeWidth={2.2} /></span>
         <div className="min-w-0 flex-1">
           <div className="text-[13px] font-semibold leading-tight">{t(meta.label)}</div>
           {subtitle && <div className="truncate text-[11.5px] leading-tight text-ink-3">{subtitle}</div>}
@@ -89,7 +89,7 @@ function Shell({ id, type, selected, subtitle, stat, children, footer }: {
       </div>
       {children && <div className="px-3.5 pb-2.5">{children}</div>}
       {errs.length > 0 && (
-        <div className="mx-3 mb-2 flex items-start gap-1.5 rounded-lg bg-brand-50 px-2 py-1.5 text-[11.5px] font-medium leading-snug text-brand-700">
+        <div className="mx-3 mb-2 flex items-start gap-1.5 rounded-[6px] bg-brand-50 px-2 py-1.5 text-[11.5px] font-medium leading-snug text-brand-700">
           <AlertCircle className="mt-px h-3.5 w-3.5 shrink-0" />{t(`ve.${errs[0]}` as TKey)}
         </div>
       )}
@@ -100,7 +100,7 @@ function Shell({ id, type, selected, subtitle, stat, children, footer }: {
 
 function Preview({ text, empty }: { text?: string; empty: string }) {
   return (
-    <div className={`line-clamp-4 whitespace-pre-wrap break-words rounded-xl rounded-tl-md bg-soft px-3 py-2 text-[12.5px] leading-snug ${text ? 'text-ink-2' : 'italic text-ink-4'}`}>
+    <div className={`line-clamp-4 whitespace-pre-wrap break-words rounded-[6px] bg-soft px-3 py-2 text-[12.5px] leading-snug ${text ? 'text-ink-2' : 'italic text-ink-4'}`}>
       {text || empty}
     </div>
   )
@@ -150,7 +150,7 @@ export const MessageNode = memo(({ id, data, selected }: NodeProps) => {
         <div className="-mx-3.5 mt-2 flex flex-col gap-1">
           {buttons.map(b => (
             <div key={b.id} className="relative px-3.5">
-              <div className="flex items-center justify-center gap-1.5 rounded-lg border border-line bg-white py-1.5 text-[12.5px] font-semibold text-sky-700">
+              <div className="flex items-center justify-center gap-1.5 rounded-[6px] border border-line bg-white py-1.5 text-[12.5px] font-semibold text-sky-700">
                 {b.kind === 'url' ? <ExternalLink className="h-3 w-3" /> : <MousePointerClick className="h-3 w-3" />}
                 <span className="max-w-[160px] truncate">{b.title || '…'}</span>
                 {s[`clicked:${b.id}`] ? <span className="ml-1 text-[11px] font-semibold text-ink-4">{s[`clicked:${b.id}`]}</span> : null}
@@ -234,7 +234,7 @@ export const WebhookNode = memo(({ id, data, selected }: NodeProps) => {
       <OutRow id="out" tone="yes"><span className="inline-flex items-center gap-1 text-emerald-600"><CheckCircle2 className="h-3 w-3" />{t('node.wh_ok')}</span>{s.sent ? <span className="text-ink-4">{s.sent}</span> : null}</OutRow>
       <OutRow id="fail" tone="no"><span className="inline-flex items-center gap-1 text-brand-600"><XCircle className="h-3 w-3" />{t('node.wh_fail')}</span>{s.failed ? <span className="text-ink-4">{s.failed}</span> : null}</OutRow>
     </>}>
-      <div className={`flex items-center gap-2 rounded-xl px-2.5 py-2 ${host ? 'bg-pink-50 text-pink-800' : 'bg-soft italic text-ink-4'}`}>
+      <div className={`flex items-center gap-2 rounded-[6px] px-2.5 py-2 ${host ? 'bg-pink-50 text-pink-800' : 'bg-soft italic text-ink-4'}`}>
         <Globe className="h-3.5 w-3.5 shrink-0" />
         <span className="truncate font-mono text-[12px]">{host || 'https://…'}</span>
       </div>

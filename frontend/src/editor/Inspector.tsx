@@ -20,7 +20,7 @@ function Field({ label, hint, children }: { label: string; hint?: string; childr
 
 function Note({ children, tone = 'info' }: { children: ReactNode; tone?: 'info' | 'warn' }) {
   return (
-    <div className={`flex gap-2 rounded-xl px-3 py-2.5 text-[12.5px] leading-snug ${tone === 'warn' ? 'bg-amber-50 text-amber-800' : 'bg-soft text-ink-2'}`}>
+    <div className={`flex gap-2 rounded-[6px] px-3 py-2.5 text-[12.5px] leading-snug ${tone === 'warn' ? 'bg-amber-50 text-amber-800' : 'bg-soft text-ink-2'}`}>
       <Info className="mt-0.5 h-3.5 w-3.5 shrink-0" />{children}
     </div>
   )
@@ -28,10 +28,10 @@ function Note({ children, tone = 'info' }: { children: ReactNode; tone?: 'info' 
 
 function Segmented<T extends string>({ value, options, onChange }: { value: T; options: { value: T; label: string }[]; onChange: (v: T) => void }) {
   return (
-    <div className="flex rounded-xl bg-soft p-1">
+    <div className="flex rounded-[6px] bg-soft p-1">
       {options.map(o => (
         <button key={o.value} type="button" onClick={() => onChange(o.value)}
-          className={`flex-1 rounded-lg px-2 py-1.5 text-[12.5px] font-semibold transition ${value === o.value ? 'bg-white text-ink shadow-card' : 'text-ink-3 hover:text-ink'}`}>
+          className={`flex-1 rounded-[6px] px-2 py-1.5 text-[12.5px] font-semibold transition ${value === o.value ? 'bg-white text-ink shadow-card' : 'text-ink-3 hover:text-ink'}`}>
           {o.label}
         </button>
       ))}
@@ -55,7 +55,7 @@ function TextWithVars({ value, onChange, rows = 4, max, placeholder }: { value: 
       <div className="mt-1.5 flex items-center gap-1.5">
         <span className="text-[11.5px] text-ink-4">{t('insp.vars')}</span>
         {['{username}', '{name}', '{phone}'].map(v => (
-          <button key={v} type="button" onClick={() => insert(v)} className="rounded-md bg-soft px-1.5 py-0.5 font-mono text-[11px] text-ink-2 hover:bg-brand-50 hover:text-brand-700">{v}</button>
+          <button key={v} type="button" onClick={() => insert(v)} className="rounded-[6px] bg-soft px-1.5 py-0.5 font-mono text-[11px] text-ink-2 hover:bg-brand-50 hover:text-brand-700">{v}</button>
         ))}
         <span className={`ml-auto text-[11.5px] tabular-nums ${value.length > max ? 'font-semibold text-brand-600' : 'text-ink-4'}`}>{value.length}/{max}</span>
       </div>
@@ -79,7 +79,7 @@ function TriggerForm({ d, set, accountId, channel }: { d: any; set: (p: any) => 
             const m = TRIGGER_META[k], Icon = m.icon
             return (
               <button key={k} type="button" onClick={() => set({ kind: k, ...(k === 'story_mention' || k === 'tg_start' ? { match: 'any' } : {}) })}
-                className={`flex flex-col items-start gap-1.5 rounded-xl border p-2.5 text-left transition ${d.kind === k ? 'border-brand-500 bg-brand-50/60 ring-2 ring-brand-100' : 'border-line hover:bg-soft'}`}>
+                className={`flex flex-col items-start gap-1.5 rounded-[6px] border p-2.5 text-left transition ${d.kind === k ? 'border-brand-500 bg-brand-50/60 ring-2 ring-brand-100' : 'border-line hover:bg-soft'}`}>
                 <Icon className={`h-4 w-4 ${d.kind === k ? 'text-brand-600' : 'text-ink-3'}`} />
                 <span className="text-[12.5px] font-semibold leading-tight">{t(m.label)}</span>
               </button>
@@ -116,14 +116,14 @@ function TriggerForm({ d, set, accountId, channel }: { d: any; set: (p: any) => 
         <>
           <Field label={t('insp.post')}>
             {media === null ? <div className="input text-ink-4">{t('insp.post_loading')}</div> : (
-              <div className="scrollbar-thin grid max-h-56 grid-cols-3 gap-1.5 overflow-auto rounded-xl border border-line p-1.5">
+              <div className="scrollbar-thin grid max-h-56 grid-cols-3 gap-1.5 overflow-auto rounded-[6px] border border-line p-1.5">
                 <button type="button" onClick={() => set({ media_id: null, media_caption: '' })}
-                  className={`col-span-3 rounded-lg px-2 py-2 text-[12.5px] font-semibold ${!d.media_id ? 'bg-brand-600 text-white' : 'bg-soft text-ink-2 hover:bg-[#efeff3]'}`}>
+                  className={`col-span-3 rounded-[6px] px-2 py-2 text-[12.5px] font-semibold ${!d.media_id ? 'bg-brand-600 text-white' : 'bg-soft text-ink-2 hover:bg-[#efeff3]'}`}>
                   {t('insp.post_any')}
                 </button>
                 {media.map(m => (
                   <button key={m.id} type="button" title={m.caption} onClick={() => set({ media_id: m.id, media_caption: m.caption.slice(0, 80) })}
-                    className={`relative aspect-square overflow-hidden rounded-lg bg-soft ${d.media_id === m.id ? 'ring-[3px] ring-brand-600' : 'hover:opacity-80'}`}>
+                    className={`relative aspect-square overflow-hidden rounded-[6px] bg-soft ${d.media_id === m.id ? 'ring-[3px] ring-brand-600' : 'hover:opacity-80'}`}>
                     {m.thumbnail ? <img src={m.thumbnail} alt="" className="h-full w-full object-cover" /> : <span className="p-1 text-[10px] text-ink-3">{m.caption.slice(0, 40)}</span>}
                   </button>
                 ))}
@@ -153,10 +153,10 @@ function MessageForm({ d, set }: { d: any; set: (p: any) => void }) {
         <span className="label">{t('insp.buttons')}</span>
         <div className="space-y-2.5">
           {buttons.map(b => (
-            <div key={b.id} className="rounded-xl border border-line p-2.5">
+            <div key={b.id} className="rounded-[6px] border border-line p-2.5">
               <div className="flex items-center gap-2">
                 <input className="input h-9 py-1.5" maxLength={20} value={b.title} placeholder={t('insp.btn_title')} onChange={e => setBtn(b.id, { title: e.target.value })} />
-                <button type="button" onClick={() => set({ buttons: buttons.filter(x => x.id !== b.id) })} className="rounded-lg p-2 text-ink-4 hover:bg-brand-50 hover:text-brand-600"><Trash2 className="h-4 w-4" /></button>
+                <button type="button" onClick={() => set({ buttons: buttons.filter(x => x.id !== b.id) })} className="rounded-[6px] p-2 text-ink-4 hover:bg-brand-50 hover:text-brand-600"><Trash2 className="h-4 w-4" /></button>
               </div>
               <div className="mt-2">
                 <Segmented value={b.kind === 'url' ? 'url' : 'flow'} onChange={v => setBtn(b.id, { kind: v })} options={[
@@ -169,7 +169,7 @@ function MessageForm({ d, set }: { d: any; set: (p: any) => void }) {
           ))}
           {buttons.length < 3 && (
             <button type="button" onClick={() => set({ buttons: [...buttons, { id: uid(), title: '', kind: 'flow', url: '' }] })}
-              className="flex w-full items-center justify-center gap-1.5 rounded-xl border border-dashed border-[#d6d6dd] py-2.5 text-[13px] font-semibold text-ink-3 hover:border-brand-300 hover:text-brand-600">
+              className="flex w-full items-center justify-center gap-1.5 rounded-[6px] border border-dashed border-[#d6d6dd] py-2.5 text-[13px] font-semibold text-ink-3 hover:border-brand-300 hover:text-brand-600">
               <Plus className="h-4 w-4" />{t('insp.add_button')}
             </button>
           )}
@@ -317,26 +317,26 @@ function WebhookForm({ d, set, flow }: { d: any; set: (p: any) => void; flow?: {
               <input className="input w-[38%] font-mono text-[12.5px]" value={r.key} placeholder={t('wh.key')}
                 onChange={e => setRow(i, { key: e.target.value.replace(/[^A-Za-z0-9_.-]/g, '').slice(0, 40) })} />
               <input className="input flex-1 text-[12.5px]" value={r.value} placeholder={t('wh.value')} onChange={e => setRow(i, { value: e.target.value })} />
-              <button type="button" onClick={() => set({ extra: extra.filter((_, j) => j !== i) })} className="rounded-lg p-1.5 text-ink-4 hover:bg-soft hover:text-brand-600"><X className="h-3.5 w-3.5" /></button>
+              <button type="button" onClick={() => set({ extra: extra.filter((_, j) => j !== i) })} className="rounded-[6px] p-1.5 text-ink-4 hover:bg-soft hover:text-brand-600"><X className="h-3.5 w-3.5" /></button>
             </div>
           ))}
         </div>
         {extra.length < 20 && (
           <button type="button" onClick={() => set({ extra: [...extra, { key: '', value: '' }] })}
-            className="mt-2 inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-[12.5px] font-semibold text-brand-700 hover:bg-brand-50">
+            className="mt-2 inline-flex items-center gap-1.5 rounded-[6px] px-2 py-1 text-[12.5px] font-semibold text-brand-700 hover:bg-brand-50">
             <Plus className="h-3.5 w-3.5" />{t('wh.add')}
           </button>
         )}
         <p className="hint">{t('wh.extra_hint')}</p>
       </div>
 
-      <div className="rounded-2xl border border-line p-3">
+      <div className="rounded-[6px] border border-line p-3">
         <button type="button" disabled={!valid || busy || !flow} onClick={test}
-          className="flex w-full items-center justify-center gap-2 rounded-xl bg-ink py-2.5 text-[13px] font-semibold text-white transition hover:bg-black disabled:opacity-40">
+          className="flex w-full items-center justify-center gap-2 rounded-[6px] bg-ink py-2.5 text-[13px] font-semibold text-white transition hover:bg-black disabled:opacity-40">
           {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}{t('wh.test')}
         </button>
         {res && (
-          <div className={`mt-2.5 rounded-xl px-3 py-2 text-[12.5px] ${res.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-brand-50 text-brand-800'}`}>
+          <div className={`mt-2.5 rounded-[6px] px-3 py-2 text-[12.5px] ${res.ok ? 'bg-emerald-50 text-emerald-800' : 'bg-brand-50 text-brand-800'}`}>
             <div className="flex items-center gap-1.5 font-semibold">
               {res.ok ? <CheckCircle2 className="h-4 w-4" /> : <XCircle className="h-4 w-4" />}
               {res.ok ? t('wh.test_ok', { s: res.status, ms: res.ms }) : `${t('wh.test_fail')} · ${res.error === 'blocked_url' ? t('wh.blocked') : res.error}`}
@@ -348,7 +348,7 @@ function WebhookForm({ d, set, flow }: { d: any; set: (p: any) => void; flow?: {
           <ChevronDown className={`h-3.5 w-3.5 transition ${showJson ? '' : '-rotate-90'}`} />{t('wh.payload')}
         </button>
         {showJson && (
-          <pre className="scrollbar-thin mt-1.5 max-h-64 overflow-auto rounded-xl bg-[#0f0f12] p-3 font-mono text-[11px] leading-relaxed text-[#e6e6ea]">
+          <pre className="scrollbar-thin mt-1.5 max-h-64 overflow-auto rounded-[6px] bg-[#0f0f12] p-3 font-mono text-[11px] leading-relaxed text-[#e6e6ea]">
             {JSON.stringify(res?.payload || webhookSample(flow || { id: 0, name: '' }, extra), null, 2)}
           </pre>
         )}
@@ -385,12 +385,12 @@ export default function Inspector({ node, accountId, flow, channel = 'ig', onCha
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-3 border-b border-line px-5 py-4">
-        <span className={`grid h-8 w-8 place-items-center rounded-lg ${meta.tint}`}><Icon className="h-4 w-4" /></span>
+        <span className={`grid h-8 w-8 place-items-center rounded-[6px] ${meta.tint}`}><Icon className="h-4 w-4" /></span>
         <div className="flex-1">
           <div className="text-[15px] font-bold">{t(meta.label)}</div>
           <div className="text-[12px] text-ink-3">{t(meta.desc)}</div>
         </div>
-        <button onClick={onClose} className="rounded-lg p-1.5 text-ink-3 hover:bg-soft"><X className="h-4 w-4" /></button>
+        <button onClick={onClose} className="rounded-[6px] p-1.5 text-ink-3 hover:bg-soft"><X className="h-4 w-4" /></button>
       </div>
       <div className="scrollbar-thin flex-1 overflow-y-auto px-5 py-5">
         {node.type === 'trigger' && <TriggerForm d={d} set={onChange} accountId={accountId} channel={channel} />}
@@ -403,7 +403,7 @@ export default function Inspector({ node, accountId, flow, channel = 'ig', onCha
       </div>
       {node.type !== 'trigger' && (
         <div className="border-t border-line p-4">
-          <button onClick={onDelete} className="flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-[13px] font-semibold text-brand-700 hover:bg-brand-50">
+          <button onClick={onDelete} className="flex w-full items-center justify-center gap-2 rounded-[6px] py-2.5 text-[13px] font-semibold text-brand-700 hover:bg-brand-50">
             <Trash2 className="h-4 w-4" />{t('ed.delete_block')}
           </button>
         </div>

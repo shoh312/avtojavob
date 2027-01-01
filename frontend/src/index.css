@@ -86,3 +86,6 @@
 @keyframes pop-in { 0% { transform: scale(.4); opacity: 0; } 60% { transform: scale(1.08); opacity: 1; } 100% { transform: scale(1); } }
 .pop-in { animation: pop-in .6s cubic-bezier(.2,.9,.3,1.3) both; }
 @media (prefers-reduced-motion: reduce) { .slide-in-r, .slide-in-l, .animate-blob, .confetti, .pop-in { animation: none; } }
+
+/* Ssenariylar muharriri: hamma blok va tugmalar 6px burchak */
+.r6 .input, .r6 .field, .r6 .react-flow__controls, .r6 .react-flow__controls-button { border-radius: 6px; }

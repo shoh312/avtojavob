@@ -235,8 +235,8 @@ export default function Simulator({ nodes, edges, startId, startKey = 0, account
         </div>
       </form>
       <div className="mt-2 grid grid-cols-2 gap-2">
-        <button type="button" onClick={restart} className="rounded-xl bg-[#f0f0f3] py-2 text-[12.5px] font-semibold text-ink-2 hover:bg-[#e6e6ea]">{t('sim.reset')}</button>
-        <button type="button" onClick={back} disabled={!history.length} className="rounded-xl bg-[#f0f0f3] py-2 text-[12.5px] font-semibold text-ink-2 hover:bg-[#e6e6ea] disabled:text-ink-4 disabled:hover:bg-[#f0f0f3]">{t('sim.back')}</button>
+        <button type="button" onClick={restart} className="rounded-[6px] bg-[#f0f0f3] py-2 text-[12.5px] font-semibold text-ink-2 hover:bg-[#e6e6ea]">{t('sim.reset')}</button>
+        <button type="button" onClick={back} disabled={!history.length} className="rounded-[6px] bg-[#f0f0f3] py-2 text-[12.5px] font-semibold text-ink-2 hover:bg-[#e6e6ea] disabled:text-ink-4 disabled:hover:bg-[#f0f0f3]">{t('sim.back')}</button>
       </div>
     </div>
   )
@@ -246,10 +246,10 @@ export default function Simulator({ nodes, edges, startId, startKey = 0, account
       <div ref={scroller} className="scrollbar-thin flex-1 space-y-1.5 overflow-y-auto px-3 pb-3">
         <ProfileIntro account={account} />
         {!started && trigger && (
-          <div className="mx-auto mb-3 w-[92%] rounded-2xl bg-[#f4f4f6] px-3.5 py-3 text-center text-[12px] text-ink-3">
+          <div className="mx-auto mb-3 w-[92%] rounded-[6px] bg-[#f4f4f6] px-3.5 py-3 text-center text-[12px] text-ink-3">
             <div className="font-semibold text-ink-2">{t(`trig.${td.kind || 'dm'}` as TKey)}</div>
             {td.kind === 'story_mention' ? (
-              <button onClick={mention} className="mt-2 rounded-lg bg-ink px-3 py-1.5 text-[12px] font-semibold text-white">{t('sim.mention')}</button>
+              <button onClick={mention} className="mt-2 rounded-[6px] bg-ink px-3 py-1.5 text-[12px] font-semibold text-white">{t('sim.mention')}</button>
             ) : td.match === 'any' && td.kind !== 'tg_start' ? <div className="mt-0.5">{t('flows.any_text')}</div> : (
               <div className="mt-2 flex flex-wrap justify-center gap-1.5">{keywords.map(k => (
                 <button key={k} onClick={() => setText(k)} className="rounded-full border border-[#e3e3e8] bg-white px-2.5 py-1 text-[12px] font-medium text-ink-2 hover:border-ink-4">{k}</button>
@@ -266,7 +266,7 @@ export default function Simulator({ nodes, edges, startId, startKey = 0, account
             </div>
           )
           if (e.from === 'comment') return (
-            <div key={e.id} className="my-2 rounded-2xl border border-[#ececf0] bg-white p-3 animate-fade-up">
+            <div key={e.id} className="my-2 rounded-[6px] border border-[#ececf0] bg-white p-3 animate-fade-up">
               <div className="mb-2 flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-wide text-ink-4"><MessageCircle className="h-3 w-3" />{t('sim.under_post')}</div>
               <div className="flex gap-2">
                 <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full bg-gradient-to-br from-[#c7c7cf] to-[#9d9da8] text-[11px] font-bold text-white">M</span>
@@ -337,9 +337,9 @@ export default function Simulator({ nodes, edges, startId, startKey = 0, account
           <div className="text-[14px] font-bold">{t('sim.title')}</div>
           <div className="text-[11.5px] text-ink-3">{t('sim.sub')}</div>
         </div>
-        {onClose && <button onClick={onClose} className="grid h-8 w-8 place-items-center rounded-lg text-ink-3 hover:bg-white hover:text-ink"><X className="h-4 w-4" /></button>}
+        {onClose && <button onClick={onClose} className="grid h-8 w-8 place-items-center rounded-[6px] text-ink-3 hover:bg-white hover:text-ink"><X className="h-4 w-4" /></button>}
       </div>
-      <label className="mx-4 mt-2 flex cursor-pointer items-center justify-between gap-2 rounded-xl bg-white px-3 py-2 text-[12.5px] shadow-sm">
+      <label className="mx-4 mt-2 flex cursor-pointer items-center justify-between gap-2 rounded-[6px] bg-white px-3 py-2 text-[12.5px] shadow-sm">
         <span className="text-ink-2">{t('sim.follows')}</span>
         <Toggle size="sm" checked={follows} onChange={setFollows} />
       </label>
